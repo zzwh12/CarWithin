@@ -53,13 +53,6 @@ for name in manifest['shared_original_files']:
     assert without_localization((root / 'App' / name).read_text(encoding='utf-8')) == (originals / name).read_text(encoding='utf-8'), name
 helpers = protocol[protocol.index('extension Data'):protocol.index('enum TailingError')].strip()
 assert helpers in (root / 'App/TailingProtocol.swift').read_text(encoding='utf-8')
-native = (root / 'App/NativeReceiver.swift').read_text(encoding='utf-8')
-assert 'private let zeeho62 = Zeeho62Legacy.ZeehoOutput()' in native
-assert 'self.zeeho62.start(' in native and 'self.zeeho62.append(' in native and 'zeeho62.stop()' in native
-settings = (root / 'App/ReceiverViewController.swift').read_text(encoding='utf-8')
-cases = re.search(r'private enum HeadUnitOutput: Int \{.*?\bcase ([^\n]+)', settings, re.S).group(1)
-assert [name.strip() for name in cases.split(',')] == [
-    'browser', 'carLife', 'airPlay', 'tailing', 'ninebot', 'zeeho', 'ninebotSeven', 'ninebot43', 'zeehoSEPlus', 'zeehoAE2', 'cfmoto5', 'cfmoto62', 'carbit'
-], 'persisted output IDs changed'
-print('PASS: original 6.2 output and wire codec unchanged; original negotiation restored with IP-discovery-only changes; raw snapshots and shared socket/identity verified (allowing presentation localization)')
-print('PASS: upstream output IDs 0–11 preserved; Carbit appended as ID 12')
+project = (root / 'TDSCarKit.xcodeproj/project.pbxproj').read_text(encoding='utf-8')
+assert 'App/Zeeho62Legacy.swift' not in project, 'archived 6.2 output included in the app'
+print('PASS: archived 6.2 sources, negotiation and shared protocol helpers verified')

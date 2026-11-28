@@ -27,23 +27,9 @@ struct ReceiverConfiguration {
     /// Head unit IPv4 for CarLife discovery; nil sweeps the local network.
     var carLifeAddress: String?
     var carbitAddress: String?
-    var zeehoAddress: String?
-    var zeehoAutomaticAddress = false
-    var zeehoProfile: TailingDisplayProfile = .zeeho62
-    var zeehoFrameRate: ZeehoFrameRate = .fps25
-    var zeehoVideoMode: ZeehoVideoMode = .transcode
     /// CarbitLink encode/refresh target. 30 FPS is the validated default; 60 FPS is experimental.
     var carbitFrameRate: ZeehoFrameRate = .fps30
-    /// 春风仪表（MotoPlay / PXC）：手机监听 10920/10921/10922，向仪表 10930 探测。
-    /// 留空表示自动取本机所在网段的网关（仪表热点一般是 .1）。
-    var cfmotoAddress: String?
-    var cfmotoProfile: CfmotoProfile?
-    var ninebotAddress: String?
-    var ninebotMode: NinebotOutput.Mode = .fiveInch
-    var tailingAddress: String?
-    var tailingPhoneInfo: TailingPhoneInfo?
-    var carLinkRelayAddress: String?
-    static let carLinkRelayPort: UInt16 = 24890
+    var carbitPhoneInfo: TailingPhoneInfo?
     /// Physical width declared to the iPhone; larger values fit more (smaller) icons per page.
     var widthPhysicalMM = CarPlayInfo.defaultWidthPhysicalMM
     var browserPerformance: BrowserPerformance = .auto
@@ -161,45 +147,6 @@ struct ReceiverConfiguration {
         }
         if let carbitAddress, !CarbitConnectionCode.isLocalAddress(carbitAddress) || carbitAddress == address {
             throw ConfigurationError(CWL("请在亿连输出设置中选择车机或填写它的局域网 IPv4 地址。"))
-        }
-        if let zeehoAddress, !zeehoAutomaticAddress {
-            var target = in_addr()
-            guard inet_pton(AF_INET, zeehoAddress, &target) == 1, zeehoAddress != address,
-                  !zeehoAddress.hasPrefix("127."), !zeehoAddress.hasPrefix("0."),
-                  !zeehoAddress.hasPrefix("169.254."), UInt32(bigEndian: target.s_addr) < 0xe0000000 else {
-                throw ConfigurationError(CWL("请输入有效的极核仪表 IPv4 地址，与本机 IP 不同。"))
-            }
-        }
-        if let cfmotoAddress, !cfmotoAddress.isEmpty {
-            var target = in_addr()
-            guard inet_pton(AF_INET, cfmotoAddress, &target) == 1, cfmotoAddress != address,
-                  !cfmotoAddress.hasPrefix("127."), !cfmotoAddress.hasPrefix("0."),
-                  !cfmotoAddress.hasPrefix("169.254."), UInt32(bigEndian: target.s_addr) < 0xe0000000,
-                  !cfmotoAddress.hasSuffix(".0"), !cfmotoAddress.hasSuffix(".255") else {
-                throw ConfigurationError("请输入春风仪表真实的 IPv4 地址（不能用网段地址 .0 或广播地址 .255），留空则自动取网关 .1。")
-            }
-        }
-        if let ninebotAddress {
-            var target = in_addr()
-            guard inet_pton(AF_INET, ninebotAddress, &target) == 1, ninebotAddress != address,
-                  !ninebotAddress.hasPrefix("127."), !ninebotAddress.hasPrefix("0."),
-                  !ninebotAddress.hasPrefix("169.254."), UInt32(bigEndian: target.s_addr) < 0xe0000000 else {
-                throw ConfigurationError(CWL("请输入有效的九号仪表 IPv4 地址，与本机 IP 不同。"))
-            }
-        }
-        if let tailingAddress {
-            var target = in_addr()
-            guard inet_pton(AF_INET, tailingAddress, &target) == 1, tailingAddress != address,
-                  !tailingAddress.hasPrefix("127."), !tailingAddress.hasPrefix("0."),
-                  UInt32(bigEndian: target.s_addr) < 0xe0000000 else {
-                throw ConfigurationError(CWL("请输入有效的台铃仪表 IPv4 地址，与本机 IP 不同。"))
-            }
-        }
-        if let carLinkRelayAddress {
-            var address = in_addr()
-            guard inet_pton(AF_INET, carLinkRelayAddress, &address) == 1 else {
-                throw ConfigurationError(CWL("请输入 CarLink 中继的 IPv4 地址。"))
-            }
         }
         guard requiresWiFiCredentials else { return }
         guard !ssid.isEmpty, ssid.utf8.count <= 32 else {

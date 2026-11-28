@@ -26,7 +26,7 @@ jobs:
 
       - name: Test projection protocol
         run: |
-          swift test --filter AccessoryMessagesTests
+          swift test --filter 'AccessoryMessagesTests|HeadUnitOutputTests'
           python3 Tools/verify_legacy62.py
           bash Tools/test_carlife_discovery.sh
           bash Tools/test_zeeho_control.sh

@@ -21,8 +21,16 @@ def q(value): return json.dumps(str(value))
 objects = []
 def add(key, value): objects.append(f'{uid(key)} = {{ {value} }};'); return uid(key)
 sources = sorted([*root.glob('App/*.swift'), *root.glob('App/*.m'), *root.glob('App/*.c'), *root.rglob('Sources/TDSCarKitCore/**/*.swift'), *root.glob('Sources/CTDSCarKitCrypto/*.c')])
+# Keep the retired transports available to the protocol fixtures. Carbit still uses
+# the shared PXC video pipeline, H.264 encoder and Annex B helpers.
+retired_transports = {
+    'CarLinkRelay.swift', 'CfmotoOutput.swift', 'PxcConnection.swift', 'TailingOutput.swift', 'Zeeho62Legacy.swift',
+    'NinebotOutput.swift', 'NinebotKCPVideo.swift', 'NinebotUDPSocket.swift', 'ikcp.c',
+}
 refs = []; builds = []
 for path in sources:
+    if path.name in retired_transports:
+        continue
     relative = str(path.relative_to(root))
     filetype = {'.c':'sourcecode.c.c', '.m':'sourcecode.c.objc', '.swift':'sourcecode.swift'}[path.suffix]
     ref = add('ref:'+relative, f'isa = PBXFileReference; lastKnownFileType = {filetype}; path = {q(relative)}; sourceTree = "<group>";')

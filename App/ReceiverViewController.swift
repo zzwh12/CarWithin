@@ -134,16 +134,6 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
     private let httpsExpandedKey = "browserHTTPSExpanded"
     private var httpsExpanded: Bool { UserDefaults.standard.bool(forKey: httpsExpandedKey) }
     private let browserCard = UIStackView()
-    private let zeehoCard = UIStackView()
-    private let zeehoCardStatus = UILabel()
-    private let zeehoStatus = StatusLabel()
-    private let zeehoAddressField = UITextField()
-    private let zeehoSEPlusAddressField = UITextField()
-    private let zeehoSEPlusAutomaticSwitch = UISwitch()
-    private let zeeho62AutomaticSwitch = UISwitch()
-    private let zeehoSEPlusFrameRateControl = ChoiceMenu(items: ZeehoFrameRate.allCases.map(\.title))
-    private let zeehoSEPlusCanvasControl = ChoiceMenu(items: ZeehoCanvas.allCases.map(\.title))
-    private let zeehoSEPlusVideoModeControl = ChoiceMenu(items: ZeehoVideoMode.allCases.map(\.title))
     private let audioRoutePicker: AVRoutePickerView = {
         let picker = AVRoutePickerView()
         picker.prioritizesVideoDevices = false
@@ -151,72 +141,8 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         picker.heightAnchor.constraint(equalToConstant: 36).isActive = true
         return picker
     }()
-    private var selectedZeehoCanvas: ZeehoCanvas {
-        ZeehoCanvas(rawValue: zeehoSEPlusCanvasControl.selectedSegmentIndex) ?? .wide
-    }
-    private var selectedZeehoVideoMode: ZeehoVideoMode {
-        guard outputMode == .zeehoSEPlus else { return .transcode }
-        let mode = ZeehoVideoMode(rawValue: zeehoSEPlusVideoModeControl.selectedSegmentIndex) ?? .transcode
-        return mode.effective(for: selectedZeehoFrameRate)
-    }
     private var audioRouteDescription: String {
         AVAudioSession.sharedInstance().currentRoute.outputs.map { "\($0.portName)（\($0.portType.rawValue)）" }.joined(separator: "、")
-    }
-    private var selectedZeehoFrameRate: ZeehoFrameRate {
-        guard outputMode == .zeehoSEPlus else { return .fps25 }
-        let rates = ZeehoFrameRate.allCases
-        let index = max(0, min(zeehoSEPlusFrameRateControl.selectedSegmentIndex, rates.count - 1))
-        return rates[index]
-    }
-    private var usesAutomaticZeehoAddress: Bool {
-        if outputMode == .zeehoSEPlus { return zeehoSEPlusAutomaticSwitch.isOn }
-        return outputMode == .zeeho && zeeho62AutomaticSwitch.isOn
-    }
-    private var activeZeehoAddressField: UITextField {
-        outputMode == .zeehoSEPlus ? zeehoSEPlusAddressField : zeehoAddressField
-    }
-    private func updateZeehoStatus(_ message: String) {
-        zeehoStatus.text = message
-        zeehoCardStatus.text = message
-    }
-    private let cfmotoCard = UIStackView()
-    private let cfmotoCardStatus = UILabel()
-    private let cfmotoStatus = StatusLabel()
-    private let cfmotoAddressField = UITextField()
-    /// 春风 5 寸 / 6.2 寸共用地址与端口，只有画面规格不同。
-    private var cfmotoProfile: CfmotoProfile? {
-        switch outputMode {
-        case .cfmoto5: return .fiveInch
-        case .cfmoto62: return .sixInch
-        default: return nil
-        }
-    }
-    private func updateCfmotoStatus(_ message: String) {
-        cfmotoStatus.text = message
-        cfmotoCardStatus.text = message
-    }
-    private let ninebotCard = UIStackView()
-    private var ninebotCardInstructions: UILabel?
-    private static let ninebotFiveInstructions = CWL("连接仪表 Wi-Fi，先启动本机 CarPlay。没有画面时，再到九号出行开启投屏导航。")
-    private static let ninebotOfficialInstructions = CWL("加入仪表 Wi-Fi 后，先在这里启动 CarPlay，再到九号出行开启投屏导航，并让九号出行留在后台。")
-    private let ninebotCardStatus = UILabel()
-    private let ninebotStatus = StatusLabel()
-    private let ninebotAddressField = UITextField()
-    private let ninebot43AddressField = UITextField()
-    private var activeNinebotAddressField: UITextField { outputMode == .ninebot43 ? ninebot43AddressField : ninebotAddressField }
-    private var ninebotInstructions: String {
-        outputMode == .ninebot ? Self.ninebotFiveInstructions : Self.ninebotOfficialInstructions
-    }
-    private func updateNinebotStatus(_ message: String) {
-        ninebotStatus.text = message
-        ninebotCardStatus.text = message
-    }
-    private let tailingCard = UIStackView()
-    private let tailingCardStatus = UILabel()
-    private let tailingAddressField = UITextField()
-    private let tailingStatus = StatusLabel()
-    private func updateTailingStatus(_ message: String) {
-        tailingStatus.text = message; tailingCardStatus.text = message
     }
     private let carLifeCard = UIStackView()
     private let carbitCard = UIStackView()
@@ -252,52 +178,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
     private lazy var pictureInPicture = CarPlayPictureInPicture(surface: videoSurface)
     private let keepAlive = BackgroundKeepAlive()
     private let keepAliveSwitch = UISwitch()
-    private let headUnitOutput = ChoiceMenu(items: HeadUnitOutput.menuOrder.map(\.title))
-    private enum HeadUnitOutput: Int {
-        // Persisted in headUnitOutputV2. Append new modes after existing values.
-        case browser, carLife, airPlay, tailing, ninebot, zeeho, ninebotSeven, ninebot43, zeehoSEPlus, zeehoAE2, cfmoto5, cfmoto62, carbit
-        // Display order is independent of the persisted raw values above.
-        @MainActor static let menuOrder: [Self] = [.browser, .carLife, .airPlay]
-            + (UIDevice.current.userInterfaceIdiom == .phone ? [.carbit] : [])
-            + [.ninebot43, .ninebot, .ninebotSeven, .tailing, .zeeho, .zeehoSEPlus, .zeehoAE2, .cfmoto5, .cfmoto62]
-        @MainActor var menuIndex: Int { Self.menuOrder.firstIndex(of: self)! }
-        var title: String {
-            switch self {
-            case .browser: return CWL("浏览器")
-            case .carLife: return "CarLife"
-            case .airPlay: return "AirPlay"
-            case .ninebot43: return CWL("九号 4.3 寸")
-            case .ninebot: return CWL("九号 5 寸")
-            case .ninebotSeven: return CWL("九号 7 寸")
-            case .tailing: return CWL("台铃 4.3 寸")
-            case .zeeho: return CWL("极核 6.2 寸")
-            case .zeehoSEPlus: return CWL("极核 SE+ 5/5.5 寸")
-            case .zeehoAE2: return CWL("极核 AE2 Pro 5 寸")
-            case .cfmoto5: return CWL("春风 5 寸")
-            case .cfmoto62: return CWL("春风 6.2 寸")
-            case .carbit: return CWL("亿连直连（实验）")
-            }
-        }
-        var ninebotMode: NinebotOutput.Mode? {
-            switch self {
-            case .ninebot: .fiveInch
-            case .ninebotSeven: .sevenInch
-            case .ninebot43: .fourThreeInch
-            default: nil
-            }
-        }
-        var zeehoProfile: TailingDisplayProfile? {
-            switch self {
-            case .zeeho: return .zeeho62
-            case .zeehoAE2: return .zeehoAE2
-            case .zeehoSEPlus: return .zeehoSEPlus
-            default: return nil
-            }
-        }
-        var cfmoto: Bool { self == .cfmoto5 || self == .cfmoto62 }
-        var usesInstrumentWiFi: Bool { cfmoto || self == .tailing || zeehoProfile != nil || ninebotMode != nil }
-        var requiresWiFiInterface: Bool { usesInstrumentWiFi || self == .carbit }
-    }
+    private let headUnitOutput = ChoiceMenu(items: HeadUnitOutput.allCases.map(\.title))
     private var airPlayStreamID: UUID?
     private var airPlayStreamURL: URL?
     private var airPlayPlayer: AVPlayer?
@@ -327,7 +208,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
     }
     private var outputMode: HeadUnitOutput {
         let index = headUnitOutput.selectedSegmentIndex
-        return HeadUnitOutput.menuOrder.indices.contains(index) ? HeadUnitOutput.menuOrder[index] : .browser
+        return HeadUnitOutput.allCases.indices.contains(index) ? HeadUnitOutput.allCases[index] : .browser
     }
     private let carLifeAddressField = UITextField()
     private let carLifeStatus = StatusLabel()
@@ -379,7 +260,6 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
             let pages: [String: () -> UIViewController] = [
                 "display": displayPage, "screens": screensPage, "wifi": wifiPage, "presets": presetsPage,
                 "vehicle": vehiclePage, "sound": soundPage, "output": headUnitPage,
-                "tailing": { [unowned self] in self.headUnitOutput.selectedSegmentIndex = HeadUnitOutput.tailing.menuIndex; self.refreshVideoOutputSummary(); return self.headUnitPage() },
                 "web": headUnitPage, "log": logPage, "lab": diagnosticsPage, "about": aboutPage,
                 "usage": usagePage, "https": httpsSettingsPage,
                 "thanks": { ContributionsViewController() }, "support": { DeveloperSupportViewController(openAlipayOnEntry: false) }, "support-auto": { DeveloperSupportViewController() },
@@ -556,41 +436,6 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         carbitCard.addArrangedSubview(carbitSettings)
         stack.addArrangedSubview(carbitCard)
 
-        configureConnectionCard(zeehoCard, title: "极核仪表连接", symbol: "scooter", color: .systemBlue,
-            instructions: CWL("让 iPhone 加入极核仪表 Wi-Fi，打开仪表投屏后启动 CarPlay。"), status: zeehoCardStatus)
-        let zeehoSettings = UIButton(type: .system)
-        zeehoSettings.configuration = .tinted()
-        zeehoSettings.configuration?.title = CWL("连接设置")
-        zeehoSettings.addAction(UIAction { [weak self] _ in self?.revealSettings(output: true) }, for: .touchUpInside)
-        zeehoCard.addArrangedSubview(zeehoSettings)
-        stack.addArrangedSubview(zeehoCard)
-
-        configureConnectionCard(cfmotoCard, title: "春风仪表连接", symbol: "scooter", color: .systemBlue,
-            instructions: "让 iPhone 加入春风仪表 Wi-Fi，打开仪表投屏后启动 CarPlay。春风和极核同一套 PXC 协议（TCP 10920/10921/10922 + 10930 通知），由仪表回连后再逐帧拉画面。", status: cfmotoCardStatus)
-        let cfmotoSettings = UIButton(type: .system)
-        cfmotoSettings.configuration = .tinted()
-        cfmotoSettings.configuration?.title = CWL("连接设置")
-        cfmotoSettings.addAction(UIAction { [weak self] _ in self?.revealSettings(output: true) }, for: .touchUpInside)
-        cfmotoCard.addArrangedSubview(cfmotoSettings)
-        stack.addArrangedSubview(cfmotoCard)
-        ninebotCardInstructions = configureConnectionCard(ninebotCard, title: CWL("九号仪表连接"), symbol: "scooter", color: .systemBlue,
-            instructions: Self.ninebotFiveInstructions, status: ninebotCardStatus)
-        let ninebotSettings = UIButton(type: .system)
-        ninebotSettings.configuration = .tinted()
-        ninebotSettings.configuration?.title = CWL("连接设置")
-        ninebotSettings.addAction(UIAction { [weak self] _ in self?.revealSettings(output: true) }, for: .touchUpInside)
-        ninebotCard.addArrangedSubview(ninebotSettings)
-        stack.addArrangedSubview(ninebotCard)
-        configureConnectionCard(tailingCard, title: CWL("台铃 4.3 寸连接"), symbol: "scooter", color: .systemOrange,
-            instructions: CWL("iPhone 加入仪表的 Wi-Fi，打开仪表投屏，再启动本机 CarPlay。画面在仪表上显示，操作在 iPhone 上完成。"),
-            status: tailingCardStatus)
-        let tailingSettings = UIButton(type: .system)
-        tailingSettings.configuration = .tinted()
-        tailingSettings.configuration?.title = CWL("连接设置")
-        tailingSettings.addAction(UIAction { [weak self] _ in self?.revealSettings(output: true) }, for: .touchUpInside)
-        tailingCard.addArrangedSubview(tailingSettings)
-        stack.addArrangedSubview(tailingCard)
-
         configureConnectionCard(airPlayCard, title: CWL("AirPlay 连接"), symbol: "airplayvideo", color: .systemBlue,
             instructions: CWL("接收设备与 iPhone 连同一 Wi-Fi。启动 CarPlay 后，可在这里选择设备。"),
             status: airPlayCardStatus)
@@ -687,8 +532,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
             if self.outputMode == .airPlay { self.airPlayLastVideoAt = ProcessInfo.processInfo.systemUptime }
             // Nothing local is visible in the background without PiP: save the decoding work.
             // The browser output is fed before this callback and keeps running.
-            if (self.outputMode == .zeehoSEPlus && UIApplication.shared.applicationState != .active)
-                || (UIApplication.shared.applicationState == .background && !self.pictureInPicture.canKeepSessionInBackground) {
+            if UIApplication.shared.applicationState == .background && !self.pictureInPicture.canKeepSessionInBackground {
                 self.skippedLocalVideo = true; return
             }
             do {
@@ -701,14 +545,10 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
             }
         }
         antBMS.onLog = { [weak self] in self?.log($0) }
-        antBMS.onImage = { [weak self] image, configuration in
-            self?.receiver.setBMSOverlay(image, configuration: configuration)
-        }
         antBMS.attach(to: videoSurface)
         videoSurface.onLog = { [weak self] in self?.log($0) }
         videoSurface.onKeyframeNeeded = { [weak self] reason in
             guard let self else { return }
-            if self.outputMode == .zeehoSEPlus, UIApplication.shared.applicationState != .active { return }
             // In the background without PiP nothing is drawn locally; asking for keyframes then
             // would only bloat the browser stream with repeated IDRs.
             guard UIApplication.shared.applicationState != .background || self.pictureInPicture.canKeepSessionInBackground else { return }
@@ -717,22 +557,6 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         videoSurface.onTouches = { [weak self] points in
             self?.receiver.touches(source: "local", points)
             self?.refreshFullscreenExitButton()
-        }
-        receiver.onZeehoState = { [weak self] message in
-            guard let self, self.running, self.outputMode.zeehoProfile != nil else { return }
-            self.updateZeehoStatus(message)
-        }
-        receiver.onCfmotoState = { [weak self] message in
-            guard let self, self.running, self.outputMode.cfmoto else { return }
-            self.updateCfmotoStatus(message)
-        }
-        receiver.onNinebotState = { [weak self] message in
-            guard let self, self.running, self.outputMode.ninebotMode != nil else { return }
-            self.updateNinebotStatus(message)
-        }
-        receiver.onTailingState = { [weak self] message in
-            guard let self, self.running, self.outputMode == .tailing else { return }
-            self.updateTailingStatus(message)
         }
         receiver.onCarLifeState = { [weak self] message in
             guard let self, self.running, self.outputMode == .carLife else { return }
@@ -913,7 +737,6 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         switch outputMode {
         case .carbit: return carbitSizeModeControl.selectedSegmentIndex == 1
         case .browser, .airPlay, .carLife: return sizeModeControl.selectedSegmentIndex == 2
-        default: return false
         }
     }
     private var customSizeKey: String { outputMode == .browser ? "browserCustomDisplaySize" : "headUnitCustomDisplaySize" }
@@ -932,34 +755,6 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
     /// Size, frame rate and codec for the next session from the settings, the known head-unit
     /// screen and any lighter level chosen by CWL("自动重启").
     private func planDisplay(for screen: CarScreen?) -> DisplayPlan {
-        if let cfmoto = cfmotoProfile {
-            let icon = ReceiverConfiguration.iconSizes[max(0, iconSizeControl.selectedSegmentIndex)].widthMM
-            // 按偶数对齐：H.264 4:2:0 不接受 515 这样的奇数高度。
-            return DisplayPlan(width: cfmoto.encodeWidth, height: cfmoto.encodeHeight,
-                               fps: cfmoto.fps, codec: .h264, iconWidthMM: icon)
-        }
-        if let profile = outputMode.zeehoProfile {
-            let icon = ReceiverConfiguration.iconSizes[max(0, iconSizeControl.selectedSegmentIndex)].widthMM
-            let size = profile == .zeehoSEPlus ? selectedZeehoCanvas.size : profile.preferredSize
-            return DisplayPlan(width: size.width, height: size.height, fps: selectedZeehoFrameRate.sourceFPS,
-                               codec: .h264, iconWidthMM: icon)
-        }
-        if let mode = outputMode.ninebotMode {
-            let icon = ReceiverConfiguration.iconSizes[max(0, iconSizeControl.selectedSegmentIndex)].widthMM
-            let dimensions: (Int, Int)
-            switch mode {
-            case .fiveInch: dimensions = (NinebotOutput.width, NinebotOutput.height)
-            case .sevenInch: dimensions = (NinebotOutput.sevenInchFormat.width, NinebotOutput.sevenInchFormat.height)
-            case .fourThreeInch: dimensions = (NinebotOutput.fourThreeFormat.width * 2, NinebotOutput.fourThreeFormat.height * 2)
-            }
-            // CarPlay advertises at least 30 FPS. NinebotOutput limits the instrument independently.
-            return DisplayPlan(width: dimensions.0, height: dimensions.1, fps: 30, codec: .h264, iconWidthMM: icon)
-        }
-        if outputMode == .tailing {
-            // CarPlay requires at least 320 per side; render 2× the instrument then downsample.
-            let icon = ReceiverConfiguration.iconSizes[max(0, iconSizeControl.selectedSegmentIndex)].widthMM
-            return DisplayPlan(width: 960, height: 544, fps: 30, codec: .h264, iconWidthMM: icon)
-        }
         let cap = usesCustomSize ? customSize : selectedResolution()
         let portrait = !usesCustomSize && UIDevice.current.userInterfaceIdiom == .pad && orientationControl.selectedSegmentIndex == 1
         var width = portrait ? cap.height : cap.width, height = portrait ? cap.width : cap.height
@@ -1015,7 +810,6 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         (settingsNavigation?.topViewController as? SettingsPageController)?.reload()
     }
     private func updateVideoAspect() {
-        antBMS.aspectRatio = outputMode == .ninebotSeven ? 1024 / 600 : 848 / 480
         guard videoHeight != nil else { return }
         let plan = running ? (liveDisplay ?? planDisplay(for: targetScreen)) : planDisplay(for: targetScreen)
         let width = plan.width, height = plan.height
@@ -1137,9 +931,8 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         card.layer.cornerCurve = .continuous
     }
 
-    @discardableResult
     private func configureConnectionCard(_ card: UIStackView, title: String, symbol: String, color: UIColor,
-                                         instructions: String, status: UILabel) -> UILabel {
+                                         instructions: String, status: UILabel) {
         configureOutputCard(card)
         let icon = UIImageView(image: UIImage(systemName: symbol))
         icon.tintColor = color
@@ -1163,7 +956,6 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         card.addArrangedSubview(header)
         card.addArrangedSubview(help)
         card.addArrangedSubview(status)
-        return help
     }
 
     private func refreshBrowserAddressLabels() {
@@ -1186,20 +978,6 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         secureVideoOutputPortField.placeholder = String(defaultSecurePort)
         portStatus.text = browserPortError ?? (running ? CWL("停止 CarPlay 后可修改端口。") : CWL("启动 CarPlay 后即可打开上方地址。"))
         let showsLocalOutput = modeControl.selectedSegmentIndex != 2
-        zeehoCard.isHidden = !showsLocalOutput || outputMode.zeehoProfile == nil
-        if !running {
-            let address = usesAutomaticZeehoAddress ? "自动查找仪表 IP" : "仪表 IP：\(activeZeehoAddressField.text ?? "192.168.0.1")"
-            updateZeehoStatus("等待启动 CarPlay · \(address)")
-        }
-        ninebotCard.isHidden = !showsLocalOutput || outputMode.ninebotMode == nil
-        ninebotCardInstructions?.text = ninebotInstructions
-        if !running { updateNinebotStatus("等待启动 CarPlay · 仪表 IP：\(activeNinebotAddressField.text ?? "")") }
-        cfmotoCard.isHidden = !showsLocalOutput || !outputMode.cfmoto
-        if !running {
-            updateCfmotoStatus("等待启动 CarPlay · 仪表 IP：\(cfmotoAddressField.text?.isEmpty == false ? cfmotoAddressField.text! : "自动取网关")")
-        }
-        tailingCard.isHidden = !showsLocalOutput || outputMode != .tailing
-        if !running { updateTailingStatus(CWL("等待启动 CarPlay · 仪表 IP：{1}", [String(describing: tailingAddressField.text ?? "192.168.1.1")])) }
         carLifeCard.isHidden = !showsLocalOutput || outputMode != .carLife
         carbitCard.isHidden = !showsLocalOutput || outputMode != .carbit
         airPlayCard.isHidden = !showsLocalOutput || outputMode != .airPlay
@@ -1235,7 +1013,6 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         clearStartupHint()
         networkStartupTask?.cancel(); networkStartupTask = nil
         videoActions.isHidden = false; controlBar.isHidden = false
-        pictureInPictureButton.isHidden = outputMode == .zeehoSEPlus
         log(videoSurface.usesPreviewFrames ? CWL("亿连本机预览已送入显示层") : CWL("视频已送入本机显示层"))
         if UIDevice.current.userInterfaceIdiom == .pad { showFullscreen() }
         updatePictureInPicturePolicy()
@@ -1262,26 +1039,9 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         log(CWL("画面计划：{1}×{2} @ {3} FPS {4}（{5}{6}）", [String(describing: plan.width), String(describing: plan.height), String(describing: plan.fps), String(describing: plan.codec.displayName), String(describing: source), String(describing: lightLevel > 0 ? CWL("，减轻档 {1}", [String(describing: lightLevel)]) : "")]))
         config.browserAudio = soundOutput == .browser && config.videoOutputPort != nil && outputMode == .browser
         if outputMode == .airPlay, config.videoOutputPort != nil { config.airPlayStreamID = UUID() }
-        if let profile = outputMode.zeehoProfile {
-            config.zeehoProfile = profile
-            config.zeehoFrameRate = selectedZeehoFrameRate
-            config.zeehoVideoMode = selectedZeehoVideoMode
-            config.zeehoAutomaticAddress = usesAutomaticZeehoAddress
-            config.zeehoAddress = (activeZeehoAddressField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        }
-        if let profile = cfmotoProfile {
-            config.cfmotoAddress = (cfmotoAddressField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            config.cfmotoProfile = profile
-        }
-        if let mode = outputMode.ninebotMode {
-            config.ninebotAddress = (activeNinebotAddressField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            config.ninebotMode = mode
-        }
         if outputMode == .carbit {
             config.carbitAddress = carbitAddress
             config.carbitFrameRate = selectedCarbitFrameRate
-        }
-        if outputMode.requiresWiFiInterface {
             let screen = view.window?.screen ?? UIScreen.main
             let orientation = view.window?.windowScene?.interfaceOrientation
             let rotation: Int
@@ -1291,14 +1051,10 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
             case .landscapeRight: rotation = 3
             default: rotation = 0
             }
-            config.tailingPhoneInfo = TailingPhoneInfo(package: Bundle.main.bundleIdentifier ?? "CarWithin",
+            config.carbitPhoneInfo = TailingPhoneInfo(package: Bundle.main.bundleIdentifier ?? "CarWithin",
                 versionCode: Int(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "0") ?? 0,
                 model: UIDevice.current.model, systemVersion: UIDevice.current.systemVersion,
                 width: Int(screen.bounds.width * screen.scale), height: Int(screen.bounds.height * screen.scale), rotation: rotation)
-        }
-        if outputMode == .tailing {
-            config.tailingAddress = (tailingAddressField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-
         }
         config.carLifeEnabled = outputMode == .carLife
         let carLifeAddress = (carLifeAddressField.text ?? "").trimmingCharacters(in: .whitespaces)
@@ -1737,7 +1493,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         receiver.start(configuration: config, identity: identity)
     }
     private var localCarPlayAddress: String? {
-        outputMode.requiresWiFiInterface ? ReceiverConfiguration.wifiIPv4Address() : browserAddress
+        outputMode == .carbit ? ReceiverConfiguration.wifiIPv4Address() : browserAddress
     }
 
     private func refreshNetworkAddresses() {
@@ -1910,17 +1666,6 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         bluetoothSetupSwitch.isEnabled = value
         transportProbeButton.isEnabled = value
         headUnitOutput.isEnabled = value
-        zeehoAddressField.isEnabled = value
-        zeehoSEPlusAddressField.isEnabled = value
-        zeehoSEPlusAutomaticSwitch.isEnabled = value
-        zeeho62AutomaticSwitch.isEnabled = value
-        zeehoSEPlusFrameRateControl.isEnabled = value
-        zeehoSEPlusCanvasControl.isEnabled = value
-        zeehoSEPlusVideoModeControl.isEnabled = value
-        cfmotoAddressField.isEnabled = value
-        ninebotAddressField.isEnabled = value
-        ninebot43AddressField.isEnabled = value
-        tailingAddressField.isEnabled = value
         carLifeAddressField.isEnabled = value
         carbitAddressField.isEnabled = value
     }
@@ -1935,14 +1680,6 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
             } else {
                 receiver.setLocalVideoEnabled(false)
             }
-            return
-        }
-        if outputMode == .zeehoSEPlus {
-            receiver.setLocalVideoEnabled(false)
-            skippedLocalVideo = true
-            pictureInPicture.stop()
-            videoSurface.suspendForExternalOutput()
-            log("极核仪表继续输出，手机预览已暂停；直传模式不需要手机端视频解码和编码")
             return
         }
         pictureInPicture.awaitAutomaticStart()
@@ -1971,10 +1708,6 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
     }
 
     private func updatePictureInPicturePolicy() {
-        if outputMode == .zeehoSEPlus {
-            pictureInPicture.setAutomatic(false)
-            return
-        }
         let timing = pictureInPictureTiming.selectedSegmentIndex
         pictureInPicture.setAutomatic(running && displayedVideo && timing != 0)
         guard running, displayedVideo, timing == 2, !didRequestImmediatePiP,
@@ -2172,53 +1905,13 @@ extension ReceiverViewController {
         pictureInPictureTiming.addTarget(self, action: #selector(pictureInPictureTimingChanged), for: .valueChanged)
         keepAliveSwitch.isOn = defaults.object(forKey: "backgroundKeepAlive") as? Bool ?? true
         keepAliveSwitch.addTarget(self, action: #selector(keepAliveChanged), for: .valueChanged)
-        let savedOutput = defaults.object(forKey: "headUnitOutputV2") as? Int
-        let previousOutput = defaults.object(forKey: "headUnitOutput") as? Int
-        let legacyOutput: HeadUnitOutput = defaults.bool(forKey: "carLifeEnabled") ? .carLife : .browser
-        let migratedOutput = previousOutput.map { $0 == 1 ? HeadUnitOutput.carLife : .browser } ?? legacyOutput
-        // The fork previously stored Carbit as 6, now used by upstream for Ninebot 7.
-        let restored: HeadUnitOutput
-        if savedOutput == HeadUnitOutput.ninebotSeven.rawValue, defaults.object(forKey: "carbitAddress") != nil,
-           defaults.object(forKey: "ninebot43Address") == nil {
-            restored = .carbit
-            defaults.set(restored.rawValue, forKey: "headUnitOutputV2")
-        } else {
-            restored = savedOutput.flatMap(HeadUnitOutput.init(rawValue:)) ?? migratedOutput
-        }
-        headUnitOutput.selectedSegmentIndex = HeadUnitOutput.menuOrder.firstIndex(of: restored) ?? HeadUnitOutput.browser.menuIndex
+        let restored = HeadUnitOutput.restore(from: defaults)
+        headUnitOutput.selectedSegmentIndex = HeadUnitOutput.allCases.firstIndex(of: restored) ?? 0
         headUnitOutput.addTarget(self, action: #selector(headUnitOutputChanged), for: .valueChanged)
         carbitAddressField.text = defaults.string(forKey: "carbitAddress")
         carbitAddressField.keyboardType = .decimalPad
         carbitAddressField.addTarget(self, action: #selector(saveHeadUnitOutput), for: .editingDidEnd)
         updateCarbitStatus(CWL("等待启动 CarPlay。"))
-        for (field, key) in [(zeehoAddressField, "zeehoAddress"), (zeehoSEPlusAddressField, "zeehoSEPlusAddress")] {
-            field.text = defaults.string(forKey: key) ?? "192.168.0.1"
-            field.keyboardType = .decimalPad
-            field.addTarget(self, action: #selector(saveHeadUnitOutput), for: .editingDidEnd)
-        }
-        zeehoSEPlusAutomaticSwitch.isOn = defaults.object(forKey: "zeehoSEPlusAutomaticAddress") as? Bool ?? true
-        zeehoSEPlusAutomaticSwitch.addTarget(self, action: #selector(zeehoAutomaticAddressChanged), for: .valueChanged)
-        zeeho62AutomaticSwitch.isOn = defaults.object(forKey: "zeeho62AutomaticAddress") as? Bool ?? true
-        zeeho62AutomaticSwitch.addTarget(self, action: #selector(zeehoAutomaticAddressChanged), for: .valueChanged)
-        let savedZeehoFrameRate = ZeehoFrameRate(rawValue: defaults.integer(forKey: "zeehoSEPlusFrameRate")) ?? .fps30
-        zeehoSEPlusFrameRateControl.selectedSegmentIndex = ZeehoFrameRate.allCases.firstIndex(of: savedZeehoFrameRate) ?? 1
-        zeehoSEPlusFrameRateControl.addTarget(self, action: #selector(zeehoFrameRateChanged), for: .valueChanged)
-        zeehoSEPlusCanvasControl.selectedSegmentIndex = (ZeehoCanvas(rawValue: defaults.integer(forKey: "zeehoSEPlusCanvas")) ?? .wide).rawValue
-        zeehoSEPlusCanvasControl.addTarget(self, action: #selector(zeehoVideoSettingsChanged), for: .valueChanged)
-        zeehoSEPlusVideoModeControl.selectedSegmentIndex = (ZeehoVideoMode(rawValue: defaults.integer(forKey: "zeehoSEPlusVideoMode")) ?? .transcode).rawValue
-        zeehoSEPlusVideoModeControl.addTarget(self, action: #selector(zeehoVideoSettingsChanged), for: .valueChanged)
-        cfmotoAddressField.text = defaults.string(forKey: "cfmotoAddress") ?? "192.168.0.1"
-        cfmotoAddressField.keyboardType = .decimalPad
-        cfmotoAddressField.addTarget(self, action: #selector(saveHeadUnitOutput), for: .editingDidEnd)
-        ninebotAddressField.text = defaults.string(forKey: "ninebotAddress") ?? "192.168.1.1"
-        ninebotAddressField.keyboardType = .decimalPad
-        ninebotAddressField.addTarget(self, action: #selector(saveHeadUnitOutput), for: .editingDidEnd)
-        ninebot43AddressField.text = defaults.string(forKey: "ninebot43Address") ?? "192.168.169.1"
-        ninebot43AddressField.keyboardType = .decimalPad
-        ninebot43AddressField.addTarget(self, action: #selector(saveHeadUnitOutput), for: .editingDidEnd)
-        tailingAddressField.text = defaults.string(forKey: "tailingAddress") ?? "192.168.1.1"
-        tailingAddressField.keyboardType = .decimalPad
-        tailingAddressField.addTarget(self, action: #selector(saveHeadUnitOutput), for: .editingDidEnd)
         carLifeAddressField.text = defaults.string(forKey: "carLifeAddress")
         carLifeAddressField.keyboardType = .decimalPad
         carLifeAddressField.addTarget(self, action: #selector(saveHeadUnitOutput), for: .editingDidEnd)
@@ -2242,7 +1935,8 @@ extension ReceiverViewController {
         }
         nameField.addTarget(self, action: #selector(receiverNameChanged), for: .editingDidEnd)
         channelField.keyboardType = .numberPad
-        [nameField, ipField, ssidField, passwordField, channelField, carLifeAddressField, tailingAddressField, ninebotAddressField, ninebot43AddressField, zeehoAddressField, zeehoSEPlusAddressField, cfmotoAddressField, carbitAddressField, videoOutputPortField, secureVideoOutputPortField, httpsDomainField, httpsTokenField].forEach {
+        [nameField, ipField, ssidField, passwordField, channelField, carLifeAddressField, carbitAddressField,
+         videoOutputPortField, secureVideoOutputPortField, httpsDomainField, httpsTokenField].forEach {
             $0.returnKeyType = .done
             $0.addTarget($0, action: #selector(UIResponder.resignFirstResponder), for: .editingDidEndOnExit)
             if $0.inputAccessoryView == nil {
@@ -2258,36 +1952,10 @@ extension ReceiverViewController {
     }
 
     @objc private func saveHeadUnitOutput() {
-        UserDefaults.standard.set(outputMode.rawValue, forKey: "headUnitOutputV2")
+        UserDefaults.standard.set(outputMode.rawValue, forKey: HeadUnitOutput.preferenceKey)
         UserDefaults.standard.set(carbitAddress, forKey: "carbitAddress")
         UserDefaults.standard.set(carLifeAddressField.text ?? "", forKey: "carLifeAddress")
-        UserDefaults.standard.set(zeehoAddressField.text ?? "", forKey: "zeehoAddress")
-        UserDefaults.standard.set(zeehoSEPlusAddressField.text ?? "", forKey: "zeehoSEPlusAddress")
-        UserDefaults.standard.set(cfmotoAddressField.text ?? "", forKey: "cfmotoAddress")
-        UserDefaults.standard.set(ninebotAddressField.text ?? "", forKey: "ninebotAddress")
-        UserDefaults.standard.set(ninebot43AddressField.text ?? "", forKey: "ninebot43Address")
-        UserDefaults.standard.set(tailingAddressField.text ?? "", forKey: "tailingAddress")
         refreshVideoOutputSummary()
-    }
-    @objc private func zeehoFrameRateChanged() {
-        guard !running else { return }
-        UserDefaults.standard.set(selectedZeehoFrameRate.rawValue, forKey: "zeehoSEPlusFrameRate")
-        refreshVideoOutputSummary()
-        reloadVisibleSettings()
-    }
-    @objc private func zeehoVideoSettingsChanged() {
-        guard !running else { return }
-        UserDefaults.standard.set(selectedZeehoCanvas.rawValue, forKey: "zeehoSEPlusCanvas")
-        UserDefaults.standard.set(zeehoSEPlusVideoModeControl.selectedSegmentIndex, forKey: "zeehoSEPlusVideoMode")
-        updateVideoAspect()
-        refreshVideoOutputSummary()
-        reloadVisibleSettings()
-    }
-    @objc private func zeehoAutomaticAddressChanged() {
-        UserDefaults.standard.set(zeehoSEPlusAutomaticSwitch.isOn, forKey: "zeehoSEPlusAutomaticAddress")
-        UserDefaults.standard.set(zeeho62AutomaticSwitch.isOn, forKey: "zeeho62AutomaticAddress")
-        refreshVideoOutputSummary()
-        reloadVisibleSettings()
     }
     @objc private func headUnitOutputChanged() {
         saveHeadUnitOutput()
@@ -2370,16 +2038,18 @@ extension ReceiverViewController {
                 SettingsSection(CWL("2. 选一种输出"), [
                     .guide(CWL("浏览器"), icon: ("globe", .systemTeal),
                            CWL("车机连同一个 Wi-Fi。在「当前输出」选浏览器，启动 CarPlay，再用车机打开首页显示的 HTTP 地址。")),
-                    .guide(CWL("车机或仪表"), icon: ("car.fill", .systemIndigo),
-                           CWL("使用仪表时先加入仪表 Wi-Fi，再按首页连接卡的顺序操作。CarLife 先打开车机上的 CarLife；AirPlay 在首页选接收设备。"))
+                    .guide("CarLife", icon: ("car.rear.fill", .systemGreen),
+                           CWL("让车机和 iPhone 连同一个 Wi-Fi。打开车机上的 CarLife，再启动本机 CarPlay。")),
+                    .guide("AirPlay", icon: ("airplayvideo", .systemBlue),
+                           CWL("在主界面的 AirPlay 连接卡选择设备。画面有缓冲，触控在 iPhone 上操作，声音沿用 iPhone 或车机蓝牙。")),
+                    .guide(CWL("亿连直连"), icon: ("car.fill", .systemIndigo),
+                           CWL("打开车机上的亿连，让 iPhone 和车机连入同一 Wi-Fi。在连接设置中扫码或选择车机，然后启动本机 CarPlay。"))
                 ]),
                 SettingsSection(CWL("3. 常见问题"), [
                     .guide(CWL("卡在正在连接"), icon: ("arrow.clockwise", .systemOrange),
                            CWL("核对 iPhone 连的 Wi-Fi 和预设是否同名。仍连不上，关开一次 Wi-Fi，回到 App 重新启动。")),
                     .guide(CWL("网页打不开或没有画面"), icon: ("exclamationmark.circle", .systemOrange),
-                           CWL("先核对两台设备的 Wi-Fi 和首页地址。能打开但没画面时，先试 HTTP，再把画面设为 H.264、720P、30 帧。")),
-                    .guide(CWL("仪表没有画面"), icon: ("display", .systemPurple),
-                           CWL("确认选对仪表型号、仪表已打开投屏，并在「输出设置」核对仪表 IP。先结束其他投屏。"))
+                           CWL("先核对两台设备的 Wi-Fi 和首页地址。能打开但没画面时，先试 HTTP，再把画面设为 H.264、720P、30 帧。"))
                 ])
             ]
         }
@@ -2436,8 +2106,7 @@ extension ReceiverViewController {
                     .page(CWL("画面"), icon: ("rectangle.on.rectangle", .systemGreen), detail: { [unowned self] in
                         if self.usesCustomSize { return "\(self.customSize.width)×\(self.customSize.height)" }
                         if self.outputMode == .carbit { return CWL("按车机请求输出") }
-                        if self.outputMode == .zeehoSEPlus { return "跟随仪表上报尺寸" }
-                        return self.outputMode.usesInstrumentWiFi ? CWL("仪表固定尺寸") : self.followsCarScreen ? CWL("跟随车机") : self.resolutionControl.selectedTitle.components(separatedBy: "（").first
+                        return self.followsCarScreen ? CWL("跟随车机") : self.resolutionControl.selectedTitle.components(separatedBy: "（").first
                     }) { [unowned self] in self.displayPage() },
                     .control(CWL("CarPlay 外观"), icon: ("circle.lefthalf.filled", .systemBlue), appearanceControl),
                     .page(CWL("声音"), icon: ("speaker.wave.2.fill", .systemOrange), detail: { [unowned self] in
@@ -2543,43 +2212,6 @@ extension ReceiverViewController {
                         .info(CWL("车机视频"), CWL("H.264 / JPEG · 最高 1920×1080 · 30/60 FPS"))
                     ]),
                     SettingsSection(CWL("本机 CarPlay"), rows)
-                ]
-            }
-            if let cfmoto = cfmotoProfile {
-                let name = outputMode == .cfmoto5 ? "春风 5 寸" : "春风 6.2 寸"
-                return [
-                    SettingsSection(name, [.info(CWL("仪表画面"), "\(cfmoto.width)×\(cfmoto.height) · H.264 · PXC(TCP) · \(cfmoto.fps) FPS")]),
-                    SettingsSection(CWL("图标"), [.control(CWL("CarPlay 图标大小"), icon: ("square.grid.2x2.fill", .systemPurple), iconSizeControl)])
-                ]
-            }
-            if let profile = outputMode.zeehoProfile {
-                let size = profile != .zeeho62 ? "跟随仪表上报尺寸" : profile.preferredSize.description
-                return [
-                    SettingsSection(headUnitOutput.selectedTitle, [.info(CWL("仪表画面"), "\(size) · H.264 · 目标 \(selectedZeehoFrameRate.rawValue) FPS")]),
-                    SettingsSection(CWL("图标"), [.control(CWL("CarPlay 图标大小"), icon: ("square.grid.2x2.fill", .systemPurple), iconSizeControl)])
-                ]
-            }
-            if let mode = outputMode.ninebotMode {
-                let format: String
-                switch mode {
-                case .fiveInch: format = CWL("848×480 · H.264 · 最高 30 FPS")
-                case .sevenInch: format = CWL("1024×600 · H.264 · 最高 25 FPS")
-                case .fourThreeInch: format = CWL("480×272 · JPEG · 最高 10 FPS")
-                }
-                return [
-                    SettingsSection(headUnitOutput.selectedTitle, [
-                        .info(CWL("仪表画面"), format)
-                    ]),
-                    SettingsSection(CWL("图标"), [.control(CWL("CarPlay 图标大小"), icon: ("square.grid.2x2.fill", .systemPurple), iconSizeControl)])
-                ]
-            }
-            if outputMode == .tailing {
-                return [
-                    SettingsSection(CWL("台铃 4.3 寸"), footer: CWL("选择台铃输出时自动使用匹配的画面参数；切回其他输出后恢复原设置。"), [
-                        .info(CWL("仪表画面"), CWL("480×272 · JPEG · 最高 20 FPS")),
-                        .info(CWL("本机 CarPlay"), "960×544 · H.264 · 30 FPS")
-                    ]),
-                    SettingsSection(CWL("图标"), [.control(CWL("CarPlay 图标大小"), icon: ("square.grid.2x2.fill", .systemPurple), iconSizeControl)])
                 ]
             }
             var size: [SettingsRow] = [.control(CWL("画面尺寸"), icon: ("aspectratio.fill", .systemGreen), sizeModeControl)]
@@ -2896,54 +2528,6 @@ extension ReceiverViewController {
             case .carbit: return carbitOutputSections()
             case .carLife: return carLifeOutputSections()
             case .airPlay: return airPlayOutputSections()
-            case .tailing: return tailingOutputSections()
-            case .zeeho, .zeehoSEPlus, .zeehoAE2:
-                let name = outputMode == .zeehoAE2 ? "极核 AE2 Pro 5 寸" : outputMode == .zeehoSEPlus ? "极核 AE4 SE+ 升级版 5/5.5 寸" : CWL("极核 AE4 MAX2+ 6.2 寸")
-                var rows: [SettingsRow] = []
-                rows.append(.control("自动查找仪表 IP", icon: ("network", .systemBlue), outputMode == .zeehoSEPlus ? zeehoSEPlusAutomaticSwitch : zeeho62AutomaticSwitch))
-                if outputMode == .zeehoSEPlus {
-                    rows.append(.control("仪表目标帧率", icon: ("gauge.with.dots.needle.67percent", .systemGreen), zeehoSEPlusFrameRateControl))
-                    rows.append(.control("CarPlay 画面", icon: ("aspectratio", .systemGreen), zeehoSEPlusCanvasControl))
-                    rows.append(.control("视频发送方式", icon: ("film", .systemIndigo), zeehoSEPlusVideoModeControl))
-                    rows.append(.info("当前发送方式", selectedZeehoVideoMode.title))
-                    rows.append(.info(CWL("使用说明"), "全宽适合本机 1600×770 仪表。直传兼容性待实测，黑屏时改回兼容转码。25 FPS 自动使用转码。锁屏时暂停手机预览，后台保持需开启。"))
-                }
-                if usesAutomaticZeehoAddress {
-                    rows.append(.info("仪表 IP", "连接时自动匹配，结果见日志"))
-                } else {
-                    rows.append(.field(CWL("仪表 IP 地址"), activeZeehoAddressField, placeholder: "192.168.0.1"))
-                }
-                rows.append(.note(zeehoStatus))
-                return [SettingsSection(name, footer: CWL("让 iPhone 加入仪表 Wi-Fi，选择同名预设。结束其他投屏，打开仪表投屏后启动 CarPlay。声音由 iPhone 或蓝牙输出。"), rows)]
-            case .cfmoto5, .cfmoto62:
-                return [SettingsSection(headUnitOutput.selectedTitle, footer: "iPhone 加入春风仪表 Wi-Fi 并开启仪表投屏，TCP 10920/10921/10922，探测 10930。留空 IP 时尝试同网段 .1，失败请填写实际仪表 IP。", [
-                    .field(CWL("仪表 IP 地址"), cfmotoAddressField, placeholder: "留空尝试 .1"),
-                    .note(cfmotoStatus)
-                ])]
-            case .ninebot, .ninebotSeven, .ninebot43:
-                let fiveInch = outputMode == .ninebot
-                let startup = fiveInch
-                    ? CWL("iPhone 连上仪表 Wi-Fi，选择对应预设，在 CarWithin 启动 CarPlay。")
-                    : Self.ninebotOfficialInstructions
-                let keepOfficialApp = fiveInch
-                    ? CWL("没有画面时，保持 CarWithin 运行，再到九号出行开启投屏导航。仪表出画后，可尝试从多任务界面划掉九号出行；若仪表随之退出投屏，则该型号需要保留官方会话。")
-                    : CWL("九号出行必须保留在后台，不能从多任务界面划掉。切换 App 前请打开「锁屏与后台继续运行」。")
-                var instructions: [SettingsRow] = [
-                    .guide(CWL("启动顺序"), icon: ("play.circle", .systemBlue), startup),
-                    .guide(fiveInch ? CWL("没有画面时") : CWL("九号出行需保留后台"),
-                           icon: ("info.circle", .systemBlue), keepOfficialApp)
-                ]
-                if fiveInch {
-                    instructions.append(.guide(CWL("端口被占用"), icon: ("exclamationmark.triangle", .systemOrange),
-                        CWL("若提示 UDP 5012 被占用，先停止 CarWithin，退出九号出行投屏导航及其他投屏 App，再按上面的顺序重试。")))
-                }
-                return [
-                    SettingsSection(headUnitOutput.selectedTitle, [
-                        .field(CWL("仪表 IP 地址"), activeNinebotAddressField, placeholder: outputMode == .ninebot43 ? "192.168.169.1" : "192.168.1.1"),
-                        .note(ninebotStatus)
-                    ]),
-                    SettingsSection(CWL("使用说明"), instructions)
-                ]
             }
         }
     }
@@ -2967,7 +2551,7 @@ extension ReceiverViewController {
             })
         }
         rows.append(.note(carbitStatus))
-        return [SettingsSection(CWL("亿连直连（实验）"), footer: CWL("在车机打开亿连，iPhone 加入同一局域网并保存 Wi-Fi 预设。支持触控回传的车机可点按和拖动 CarPlay 画面。iPhone 提供可触控的低帧率预览，也可开启画中画；声音走 iPhone 或蓝牙。"), rows)]
+        return [SettingsSection(CWL("亿连直连"), footer: CWL("在车机打开亿连，iPhone 加入同一局域网并保存 Wi-Fi 预设。支持触控回传的车机可点按和拖动 CarPlay 画面。iPhone 提供可触控的低帧率预览，也可开启画中画；声音走 iPhone 或蓝牙。"), rows)]
     }
 
     private func carbitDiscoveryPage() -> SettingsPageController {
@@ -3008,10 +2592,6 @@ extension ReceiverViewController {
         let previewFrames = configuration.carbitAddress != nil
         videoSurface.usePreviewFrames(previewFrames)
         receiver.setLocalVideoEnabled(true)
-        if configuration.zeehoAddress != nil { updateZeehoStatus(CWL("正在连接极核仪表…")) }
-        if configuration.cfmotoProfile != nil { updateCfmotoStatus("正在推流到春风仪表…") }
-        if configuration.ninebotAddress != nil { updateNinebotStatus(CWL("正在连接九号仪表…")) }
-        if configuration.tailingAddress != nil { updateTailingStatus(CWL("正在连接台铃仪表…")) }
         if configuration.carLifeEnabled {
             updateCarLifeStatus(CWL("正在等待车机连接…"))
         }
@@ -3140,15 +2720,6 @@ extension ReceiverViewController {
         } else {
             updateAirPlayStatus(CWL("画面已就绪，可选择设备。"))
         }
-    }
-
-    private func tailingOutputSections() -> [SettingsSection] {
-        [
-            SettingsSection(CWL("台铃 4.3 寸"), footer: CWL("适用于 TL-DASH-V2 仪表。iPhone 加入仪表 Wi-Fi，在「Wi-Fi 与网络」填写该网络信息；开启仪表投屏后启动 CarPlay。请先退出其他投屏 App。"), [
-                .field(CWL("仪表 IP 地址"), tailingAddressField, placeholder: "192.168.1.1")
-            ]),
-            SettingsSection(footer: CWL("仪表输出固定为 480×272、JPEG，最高 20 FPS。本机 CarPlay 使用 H.264、960×544、30 FPS。声音由 iPhone／蓝牙输出；仪表不回传触控。"), [.note(tailingStatus)])
-        ]
     }
 
     private func carLifeOutputSections() -> [SettingsSection] {

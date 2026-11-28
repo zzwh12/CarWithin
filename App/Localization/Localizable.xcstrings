@@ -17890,23 +17890,6 @@
         }
       }
     },
-    "亿连直连（实验）": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "CarbitLink Direct (Experimental)"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "亿连直连（实验）"
-          }
-        }
-      }
-    },
     "自定义尺寸": {
       "extractionState": "manual",
       "localizations": {

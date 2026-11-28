@@ -1,15 +1,12 @@
 import CoreImage
 import UIKit
 
-/// Renders a small, noninteractive telemetry panel once per changed text. The
-/// same bitmap is shown locally and composited into Ninebot's encoded video.
+/// Renders a noninteractive telemetry panel on the local CarPlay preview.
 final class BMSOverlayPresenter {
     private let imageView = UIImageView()
     private var cachedText: String?
-    private var cachedImage: CGImage?
     private var cachedConfiguration: ANTBMSCardConfiguration?
     private var constraints: [NSLayoutConstraint] = []
-    var onImage: ((CGImage?, ANTBMSCardConfiguration) -> Void)?
 
     func attach(to surface: UIView) {
         imageView.isUserInteractionEnabled = false
@@ -25,10 +22,8 @@ final class BMSOverlayPresenter {
     func update(enabled: Bool, reading: ANTBMSReading?, status: String,
                 configuration: ANTBMSCardConfiguration) {
         guard enabled else {
-            let wasVisible = !imageView.isHidden
             imageView.isHidden = true
-            cachedText = nil; cachedImage = nil; cachedConfiguration = nil
-            if wasVisible { onImage?(nil, configuration) }
+            cachedText = nil; cachedConfiguration = nil
             return
         }
         let text: String
@@ -40,11 +35,10 @@ final class BMSOverlayPresenter {
         }
         let previousLineCount = cachedText?.components(separatedBy: "\n").count
         let lineCount = min(2, text.components(separatedBy: "\n").count)
-        let changed = text != cachedText || cachedConfiguration != configuration || imageView.isHidden
         let needsLayout = previousLineCount != lineCount || cachedConfiguration != configuration
         if text != cachedText || cachedConfiguration?.background != configuration.background {
-            cachedImage = Self.render(text, alarm: reading?.hasAlarm == true, background: configuration.background)
-            imageView.image = cachedImage.map { UIImage(cgImage: $0) }
+            let image = Self.render(text, alarm: reading?.hasAlarm == true, background: configuration.background)
+            imageView.image = image.map { UIImage(cgImage: $0) }
             imageView.accessibilityValue = text.replacingOccurrences(of: "\n", with: "，")
         }
         cachedText = text; cachedConfiguration = configuration
@@ -52,7 +46,6 @@ final class BMSOverlayPresenter {
         if let surface = imageView.superview, needsLayout {
             layout(on: surface, configuration: configuration, lineCount: lineCount)
         }
-        if changed { onImage?(cachedImage, configuration) }
     }
 
     /// Used by settings only. A sample reading must never enter the live overlay.

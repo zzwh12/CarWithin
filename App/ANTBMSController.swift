@@ -4,9 +4,8 @@ import CoreGraphics
 /// Owns ANT telemetry and settings independently of CarPlay connection configuration.
 /// CoreBluetooth callbacks and all UI work stay on the main queue.
 final class ANTBMSController: NSObject {
-    var onImage: ((CGImage?, ANTBMSCardConfiguration) -> Void)?
     var onLog: ((String) -> Void)?
-    var aspectRatio: CGFloat = 848 / 480 { didSet { if aspectRatio != oldValue { refreshBMS() } } }
+    private let aspectRatio: CGFloat = 848 / 480
     private weak var rootPage: SettingsPageController?
     private var lastSelectedID: UUID?
     private let bmsClient = ANTBMSClient()
@@ -77,9 +76,6 @@ final class ANTBMSController: NSObject {
         }
         bmsDetails.numberOfLines = 0
         bmsDetails.font = .monospacedDigitSystemFont(ofSize: 14, weight: .regular)
-        bmsOverlay.onImage = { [weak self] image, configuration in
-            self?.onImage?(image, configuration)
-        }
         bmsClient.onLog = { [weak self] message in self?.onLog?("BMS：" + message) }
         bmsClient.onChange = { [weak self] in self?.refreshBMS() }
         if bmsEnabledSwitch.isOn { bmsClient.start() }
@@ -214,7 +210,7 @@ final class ANTBMSController: NSObject {
         bmsCardPreview.update(reading: bmsClient.freshReading, configuration: bmsCardConfiguration,
                              aspectRatio: aspectRatio)
         return page("BMS 卡片显示") { [unowned self] in
-            var sections = [SettingsSection("布局", footer: "修改后立即同步到手机和九号五寸、七寸投屏，并自动保存。卡片最多两行；减少显示项可留出更多地图空间。", [
+            var sections = [SettingsSection("布局", footer: "修改后立即更新手机预览并自动保存。卡片最多两行，减少显示项可留出更多地图空间。", [
                 .control("字号", self.bmsCardSize),
                 .control("显示位置", self.bmsPosition),
                 .control("背景", self.bmsCardBackground),

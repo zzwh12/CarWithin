@@ -6,7 +6,7 @@
 
 CarWithin runs CarPlay on the same iPhone that generates its interface. Use CarPlay directly on your iPhone for navigation and music, or send the display to a head unit, tablet, computer, or another phone on the local network. A receiving browser can send touch input back to CarPlay.
 
-![CarWithin connection diagram showing playback on iPhone and output to a browser, wireless CarLife, compatible dashboards, or experimental AirPlay.](docs/images/carwithin-connections-en.png)
+Choose Browser, CarLife, AirPlay, or CarbitLink Direct under Settings → Connection & Output → Current Output.
 
 ## Download and install
 
@@ -16,12 +16,10 @@ CarWithin runs CarPlay on the same iPhone that generates its interface. Use CarP
 
 ## What is new in 1.0.5
 
-- Added output profiles for ZEEHO SE+ 5/5.5-inch, AE2 Pro 5-inch, and CFMOTO 5/6.2-inch dashboards, with a reorganized output menu.
+- The new Connect on Launch switch is off by default. Enable it to start a connection with your saved output settings the next time you open CarWithin.
 - Added optional ANT BMS telemetry and battery cards, disabled by default.
-- Added English app and browser-receiver interfaces; some new dashboard messages still fall back to Chinese.
+- Added English interfaces for the app and browser receiver.
 - Improved saved Wi-Fi passwords, CarLife discovery and AirPlay recovery, and added supporter and contributor views.
-
-The maintainer checked existing functionality for regressions. The new ZEEHO, CFMOTO and ANT BMS paths still need corresponding hardware testing by the maintainer; builds and simulated protocol tests do not establish compatibility with every model.
 
 ## Quick start
 
@@ -84,9 +82,9 @@ Some connection settings are locked while CarPlay is running; stop the session b
 
 Fixed display sizes support common landscape and portrait aspect ratios.
 
-### CarbitLink direct output (experimental)
+### CarbitLink Direct
 
-1. Open the QR connection screen in the head unit's CarbitLink app. On iPhone, select **Settings → Current Output → CarbitLink Direct (Experimental)** in CarWithin. Open **Output Settings → Scan Head Unit QR Code** and tap the QR code in the camera view.
+1. Open the QR connection screen in the head unit's CarbitLink app. On iPhone, select **Settings → Current Output → CarbitLink Direct** in CarWithin. Open **Output Settings → Scan Head Unit QR Code** and tap the QR code in the camera view.
 2. Join a Wi-Fi network that allows the iPhone and head unit to reach each other and select or save the matching Wi-Fi preset in CarWithin. Scanning fills in the head unit IP when the code contains a private IPv4 address. If it contains only a network name, download link or pairing token, use **Find Head Units on Wi-Fi** to select an advertised head unit or enter its known IP.
 3. Start local CarPlay. Once the head unit accepts the iOS PXC session and requests video, the connection card shows the agreed resolution and format (H.264 or JPEG). Video is limited to 1920×1080; the default is 30 fps, and Settings → Display → CarbitLink Display → Frame rate can switch to 60 fps. CarbitLink 7.0.1 checks the H.264 macroblock dimensions for iOS connections, so CarWithin rounds both AVC dimensions down to multiples of 16. A 1440×3200 receiver gets a 480×1072 stream. On head units with touch return support, tap, drag, or use two fingers on the CarPlay picture. The iPhone also shows a touch-enabled low-frame-rate preview at up to 8 fps, and Picture in Picture can keep the session alive in the background. Audio plays through the iPhone or car Bluetooth.
 4. If the receiver stays black, open **Settings → Output Settings → Send test bars for 5 seconds**. The bars fill the negotiated video frame, then CarPlay resumes. The **Carbit pixel sample** entry in the diagnostics log shows the size of the CarPlay content area and its peak pixel value before encoding.
@@ -94,57 +92,11 @@ Fixed display sizes support common landscape and portrait aspect ratios.
 
 An in-car test confirmed projection on a factory Ford Mondeo head unit. CarWithin connects with its own application identity and sends the local CarPlay picture. QR codes are processed on the iPhone. This mode requires local network projection support. Firmware that requires cloud pairing is unsupported. [Carbit connectivity overview](https://carbit.com.cn/new/connect)
 
-### ZEEHO AE4 MAX2+ 6.2-inch display
-
-Connect the iPhone to the instrument Wi-Fi, select the matching preset and choose ZEEHO 6.2-inch under Current output. Open projection on the instrument, then start CarPlay. Instrument IP discovery is enabled by default; turn it off under Output settings to use the retained manual address. Video uses H.264 at 1024×480 and up to 25 fps. Audio plays through the iPhone or Bluetooth. Operate CarPlay on the phone.
-
-One instrument was tested successfully, including screen lock. Other models and long sessions require further testing.
-
-### ZEEHO AE2 Pro 5-inch display
-
-Connect the iPhone to the dashboard Wi-Fi, select the matching preset, then choose `极核 AE2 Pro 5 寸` under Current output. Start projection on the dashboard and start CarPlay in the app. The default dashboard address is `192.168.0.1`, configurable in Output settings. Video uses H.264 at the size reported by the dashboard, up to 25 fps. Projection was confirmed on one AE2 Pro.
-
-### Additional dashboard support
-
-- **Ninebot 7-inch:** Connect to the dashboard Wi-Fi, select this output, start CarPlay, then enable navigation casting in Ninebot app and keep it running in the background. Display was confirmed on one dashboard.
-- **Ninebot 4.3-inch:** Uses the N1 90 protocol, with default address `192.168.169.1`. Follow the same startup order. Physical dashboard testing is pending.
-- **AirPlay (experimental):** Startup and reconnection may fail, and the receiver may retain the last picture after stopping.
-
-### ZEEHO SE+ 5/5.5-inch display
-
-Choose the separate SE+ output. The 5/5.5-inch label names the intended profile family: one profile negotiates the reported pixel dimensions, rather than two independently verified physical-size implementations. Both ZEEHO modes offer automatic IP discovery and retain manual addresses. The 6.2-inch mode keeps its isolated original handshake/output at 1024×480 and 25 FPS.
-
-SE+ offers a 1600×770 wide canvas or 800×480 compatibility canvas, plus 25/30/60 FPS targets. Start with 30 FPS and default compatibility transcoding. H.264 passthrough is opt-in and still needs instrument testing, as do sustained 60 FPS and lock-screen stability. Sent FPS is not panel refresh. The sound page provides the system audio route picker. See [implementation and validation scope](docs/zeeho-seplus-experimental.md).
-
-### Ninebot 5-inch display
-
-Connect the iPhone to the instrument Wi-Fi, select its saved Wi-Fi preset, and choose Ninebot 5-inch under Current output. Start CarPlay. If the dashboard has no picture, keep CarWithin running, enable projection navigation in the Ninebot app, then close the Ninebot app from the app switcher after the dashboard shows a picture and return to CarWithin. The default instrument IP is `192.168.1.1`, configurable under Output settings. Audio plays through the iPhone or Bluetooth; control CarPlay on the phone.
-
-One instrument was tested with repeated backgrounding and screen locks. Perceived latency was approximately 500–600 ms. Other instrument versions need testing.
-
-**Startup order: start local CarPlay in CarWithin first, then enable navigation casting in the Ninebot app.** Starting Ninebot casting first can occupy the local casting port. If you see `bind …:5012 failed: Address already in use (errno 48)`, stop CarWithin, exit navigation casting in the Ninebot app and other casting apps, then retry in that order. This error means a local port is occupied; if Wi-Fi also disconnects, include the startup log so it can be investigated separately. Whether the Ninebot app must remain running for a 5-inch dashboard varies by model. For 7-inch and 4.3-inch dashboards, keep it in the background as described in their sections.
-
-### Tailing 4.3-inch display
-
-This mode targets the **TL-DASH-V2** instrument display. Other models and firmware still need testing.
-
-1. Connect the iPhone to the instrument's Wi-Fi and enter that network's credentials in Wi-Fi and network.
-2. Select Tailing 4.3-inch under Current output. The instrument IP defaults to `192.168.1.1`; change it under Output settings if needed.
-3. Enable mirroring on the instrument, exit other mirroring apps, and start local CarPlay in CarWithin. The connection card on the main screen shows its status.
-
-The instrument receives 480×272 video at up to 20 FPS. Audio uses the iPhone's current speaker or Bluetooth route. The instrument does not send touch input back; operate CarPlay on the iPhone. Matching display parameters are applied automatically; switching to another output restores its previous settings.
-
-Video and recovery after locking the iPhone have been confirmed on one instrument. If locking invalidates the decoder, CarWithin rebuilds it from a keyframe and resumes; a brief pause may occur. Extended playback, repeated locking, network-loss recovery, and other instruments have not all been verified.
-
-### CFMOTO 5-inch and 6.2-inch dashboards
-
-Join the dashboard Wi-Fi on the iPhone, select the corresponding CFMOTO output, enable dashboard projection and start CarPlay. Set the dashboard address in Output settings. Leaving it blank tries `.1` on the local subnet; this is a guess, not a discovered DHCP gateway. Enter the real address if it fails. A separate PXC session uses TCP 10920/10921/10922 and probe port 10930, with negotiated, aligned video dimensions. Audio and controls remain on the iPhone or its Bluetooth device. The maintainer has no CFMOTO dashboard, so connection, video and background behavior need hardware testing.
-
 ### ANT BMS battery cards
 
 Enable reading under Settings → Battery & BMS and explicitly select the Bluetooth device. The feature is off by default and only queries telemetry; it does not change battery parameters. Configure fields, position, size and transparency for charge level, voltage, current, power, temperature and cell-voltage spread. Old values are hidden after five seconds without valid new data.
 
-Cards currently appear in the phone CarPlay preview and Ninebot 5/7-inch video. Ninebot 4.3-inch, browser and other dashboard outputs do not include the card in this version. The maintainer has no ANT BMS hardware; connectivity, background behavior and model compatibility need testing. See [implementation scope](docs/ant-bms-display.md).
+The battery card appears in the local CarPlay preview. The maintainer has yet to verify connectivity and background behavior with ANT BMS hardware. [Implementation details](docs/ant-bms-display.md)
 
 ## Feedback, support and contributors
 
