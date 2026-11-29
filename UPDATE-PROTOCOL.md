@@ -1,14 +1,14 @@
-# CarWithin iOS 旧版更新协议
+# CarWithin iOS 更新协议
 
-当前独立分支已移除应用内更新检查。「关于 → 版本记录」在打开时读取 `zzwh12/CarWithin` 的发布列表。下文记录原项目旧版客户端使用的清单格式与发布流程。
+从 1.0.6（24）起，CarWithin 在前台空闲时检查 `zzwh12/CarWithin` 的最新正式版，也可从「设置 → 关于 → 检查更新」立即检查。「版本记录」仅在打开时读取本分支的发布列表。
 
-本协议于开发版 1.0.1（12）接入，已随正式版 1.0.1（13）发布，并提供配套 ios-update.json。日常开发保持应用版本号和构建号不变。准备正式发布时，未指定版本则末位版本号与构建号各加 1；用户指定版本号时按要求设置，构建号仍保持全局递增。先更新本地 `App/Info.plist`，再从同一份源码打包并生成清单。同一轮发布重打包或重试上传不重复递增；已公开的版本不覆盖、不回退。详细规则见 [AGENTS.md](AGENTS.md)。
+清单格式沿用原项目的 1.0.1。准备正式版本时先更新 `App/Info.plist`，再从同一份源码打包并生成清单。各正式发布使用全局递增的构建号，同一轮重打包沿用该构建号。
 
 ## 发现与比较
 
-读取 `https://api.github.com/repos/xmz28/CarWithin/releases/latest`，再下载该正式发布中的 `ios-update.json`。每次实际检查都会读取 JSON，即使本机已是最新版。自动检查沿用前台空闲、成功后间隔 24 小时、失败 15 分钟后再试的策略。
+读取 `https://api.github.com/repos/zzwh12/CarWithin/releases/latest`。仅接受正式发布的数字标签，支持可选的 `v` 前缀。若有 `ios-update.json`，每次检查都会读取并校验该附件。自动检查成功后间隔 24 小时，失败后 15 分钟可重试。等待连接、投屏和后台期间暂停自动检查。
 
-只比较 JSON 的整数 `build` 与本机 `CFBundleVersion`；远端更大才自动提示。`version` 用于展示，并须与 Release 的数字标签一致。忽略按构建号记录。所有公开构建号必须全局递增，不重复、不归零；旧分支补发也必须由发布者确认不会把用户引向更旧的产品版本。
+有清单时用整数 `build` 与本机 `CFBundleVersion` 比较。`version` 须与 Release 的数字版本一致，`releaseTag` 须与实际标签完全一致。仅有标签的发布（例如本分支的 1.0.5）按各段数字与本机展示版本比较。仅在远端更新时提示，跳过提醒分别按构建号或标签版本记录。
 
 不以运行时 Bundle ID 作为更新身份，避免合法自签改 Bundle ID 后无法检查。产品固定为 `CarWithin`，平台固定为 `ios`。
 
@@ -18,24 +18,24 @@
 
 `notes` 保存简短更新说明。App 默认显示该说明，完整 Release 正文通过展开入口查看。JSON 中的标签、IPA 文件名、大小、SHA-256 与 Release 附件必须一致。下载包沿用文件格式、大小和 SHA-256 校验；最低系统不满足时显示要求并禁用该版本下载入口。
 
-最新版本缺少或包含无效 JSON 时明确报错，不回退到仅比较版本号。历史记录仍可浏览没有 JSON 的旧发布及其原始说明，不据此判定当前是否有更新。
+发布中已有清单但附件地址、内容或 IPA 校验信息无效时，检查报错。历史记录直接显示各版发布正文。
 
 ## 生成与发布
 
-从最终对外发布的 IPA 生成，避免手填构建号和哈希：
+从最终对外发布的 IPA 生成清单。下面使用本分支的数字标签。
 
 ```sh
-python3 Tools/make_ios_update.py /absolute/path/CarWithin-1.0.1-unsigned.ipa \
+python3 Tools/make_ios_update.py /absolute/path/CarWithin-1.0.6-unsigned.ipa --tag 1.0.6 \
   --notes /absolute/path/update-notes.md --output /absolute/path/ios-update.json
 ```
 
-审核后将 IPA 与 JSON 上传到同一个正式 Release，并设置 Latest。发布新版本时使用数字标签，例如 `v1.0.1`，保留 IPA 和 Release 正文，让只识别版本号的旧客户端仍能发现升级。首次迁移版本必须高于公开的 1.0.0，仅递增构建号不足以触发旧客户端更新。
+发布时将 IPA 与 JSON 放在同一个正式 Release，并设置为 Latest。`--tag` 可指定 `1.0.6` 或 `v1.0.6`，省略时生成带 `v` 前缀的标签。
 
 ## 检查次数
 
 开发者查看该 JSON 附件的 GitHub `download_count`，作为各版本清单请求量的近似参考。它不是精确检查成功次数或独立用户数：人工下载、重试、缓存、网络失败、计数延迟和测试都会影响结果；在请求 JSON 前失败的检查不会计入。各 Release 的清单分别计数，跨版本汇总需相加。删除并重新上传附件可能重置计数。客户端不包含 GitHub 管理令牌，不上传设备标识。
 
-## 当前线上边界
+## 原项目的历史发布记录
 
 2026-11-18 经用户授权，已向公开 Latest v1.0.0（11）补上传 ios-update.json。按原 IPA 核对最低 iOS 16.4、大小 1,789,882 字节及 SHA-256；通过当前解析器、下载校验和构建 12 不提示降级的检查。上传后回读一致，原 IPA、正文、标签、发布日期及 Latest 未变。v0.2 暂未补充。
 
@@ -47,9 +47,9 @@ python3 Tools/make_ios_update.py /absolute/path/CarWithin-1.0.1-unsigned.ipa \
 
 生成时可追加 `--notes-en /absolute/path/update-notes.en.md`；未指定时不输出该字段。GitHub Release 正文保持中文。历史页面及展开的完整发布说明仍直接显示原始 Release Markdown，不额外下载各版本 JSON。
 
-## 独立分支的版本记录回归检查
+## 独立分支的更新与版本记录回归检查
 
-在 macOS 上运行以下命令。测试使用模拟响应，核对发布列表过滤、IPA 附件来源，以及实际请求是否只包含手动打开的列表页。
+在 macOS 上运行以下命令。模拟响应用于核对更新判断、清单校验、重试与提醒间隔，以及历史列表的过滤和分页请求。
 
 ```sh
 xcrun swiftc -parse-as-library Sources/TDSCarKitCore/Localization.swift App/AppReleaseService.swift Tools/UpdateSmoke.swift -o /tmp/carwithin-release-history-smoke

@@ -15,6 +15,7 @@ def main():
     parser.add_argument("ipa", type=Path)
     parser.add_argument("--notes", type=Path, required=True, help="UTF-8 update summary")
     parser.add_argument("--notes-en", type=Path, help="Optional UTF-8 English update summary")
+    parser.add_argument("--tag", help="Exact GitHub release tag (defaults to v plus the IPA version)")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     if args.ipa.resolve() == args.output.resolve():
@@ -29,6 +30,9 @@ def main():
     minimum = info["MinimumOSVersion"]
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
         parser.error("version must have three numeric components")
+    tag = args.tag if args.tag is not None else "v" + version
+    if tag not in (version, "v" + version):
+        parser.error("tag must match the IPA version, optionally prefixed with v")
     if not re.fullmatch(r"[0-9]+", build_text) or int(build_text) <= 0:
         parser.error("build must be a positive integer")
     notes = args.notes.read_text(encoding="utf-8").strip()
@@ -39,7 +43,7 @@ def main():
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
             digest.update(chunk)
     metadata = dict(schemaVersion=1, product="CarWithin", platform="ios", version=version,
-                    build=int(build_text), minimumOSVersion=minimum, releaseTag="v" + version,
+                    build=int(build_text), minimumOSVersion=minimum, releaseTag=tag,
                     ipaName=args.ipa.name, size=args.ipa.stat().st_size,
                     sha256=digest.hexdigest(), notes=notes)
     if args.notes_en is not None:

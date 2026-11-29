@@ -357,7 +357,7 @@ private final class Link {
     var progressAt = DispatchTime.now()
     init(connection: NWConnection, channel: Int) { self.connection = connection; self.channel = channel }
 
-    func write(_ data: Data) {
+    func write(_ data: Data, onWritten: (() -> Void)? = nil) {
         if pendingBytes == 0 { progressAt = .now() }
         let byteCount = data.count
         pendingBytes += byteCount
@@ -368,10 +368,70 @@ private final class Link {
             self.pendingWrites -= 1
             self.progressAt = .now()
             if error != nil { self.onDrained = nil; self.connection.cancel(); return }
+            onWritten?()
             if self.pendingWrites == 0 { self.onDrained?() }
         })
     }
     var stalled: Bool { pendingBytes > 0 && DispatchTime.now().uptimeNanoseconds - progressAt.uptimeNanoseconds > 4_000_000_000 }
+}
+
+/// One uninterrupted video stream on the CarLife queue. Only successful video writes contribute
+/// to sent FPS and bitrate. The timer can report a stalled stream even when no write completes.
+final class CarLifeDeliveryStatistics {
+    struct Window {
+        var duration: TimeInterval = 0
+        var input = 0, submitted = 0, sent = 0, bytes = 0
+        var dropped = 0, congestionEvents = 0, peakWrites = 0, peakBytes = 0
+        var longestGap: TimeInterval = 0, longestWrite: TimeInterval = 0
+
+        func logLine(targetFPS: Int) -> String {
+            String(format: CWL("实际发送 %.1f FPS（目标 %d）· 输入 %.1f FPS · 提交 %.1f FPS · 视频 %.2f Mbit/s · 最长帧间隔 %.0f ms · 写入最长 %.0f ms · 待写峰值 %d 包 / %.0f KiB · 丢弃 %d 帧 · 积压 %d 次"),
+                   Double(sent) / duration, targetFPS, Double(input) / duration, Double(submitted) / duration,
+                   Double(bytes) * 8 / duration / 1_000_000, longestGap * 1000, longestWrite * 1000,
+                   peakWrites, Double(peakBytes) / 1024, dropped, congestionEvents)
+        }
+    }
+
+    private let started: TimeInterval
+    private var windowStarted: TimeInterval
+    private(set) var lastWrite: TimeInterval?
+    private var window = Window()
+
+    init(at now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+        started = now
+        windowStarted = now
+    }
+
+    func received() { window.input += 1 }
+
+    func discarded(congested: Bool = false) {
+        window.dropped += 1
+        if congested { window.congestionEvents += 1 }
+    }
+
+    func submitted(pendingWrites: Int, pendingBytes: Int) {
+        window.submitted += 1
+        window.peakWrites = max(window.peakWrites, pendingWrites)
+        window.peakBytes = max(window.peakBytes, pendingBytes)
+    }
+
+    func completed(bytes: Int, queuedAt: TimeInterval, at now: TimeInterval) {
+        window.sent += 1
+        window.bytes += bytes
+        window.longestGap = max(window.longestGap, now - (lastWrite ?? started))
+        window.longestWrite = max(window.longestWrite, now - queuedAt)
+        lastWrite = now
+    }
+
+    func report(at now: TimeInterval, pendingWrites: Int, pendingBytes: Int) -> Window? {
+        guard now - windowStarted >= 5 else { return nil }
+        window.duration = now - windowStarted
+        window.longestGap = max(window.longestGap, now - (lastWrite ?? started))
+        let result = window
+        window = Window(peakWrites: pendingWrites, peakBytes: pendingBytes)
+        windowStarted = now
+        return result
+    }
 }
 
 /// Gate complete H.264 access units before giving them to TCP, where they can no longer be dropped.
@@ -635,7 +695,8 @@ private final class Session {
     private let crypto = CarLifeCrypto()
     private var profile: Profile?
     private var deviceSent = false, authAnswered = false, authAccepted = false
-    private var streaming = false
+    private var videoStatistics: CarLifeDeliveryStatistics?
+    private var streaming: Bool { videoStatistics != nil }
     private var encryptionRequested = false
     private let width: Int, height: Int, maxFPS: Int
     private var fps: Int
@@ -648,8 +709,6 @@ private final class Session {
     private var skips = 0
     /// Held fingers in the order they went down; pointer-up indexes refer to this order.
     private var touches: [TouchPoint] = []
-    private var windowStarted = ProcessInfo.processInfo.systemUptime
-    private var windowFrames = 0, windowSkips = 0, peakWrites = 0, peakBytes = 0
 
     var log: ((String) -> Void)?
     var onState: ((String) -> Void)?
@@ -669,6 +728,7 @@ private final class Session {
                 self.requestKeyframe(CWL("网络积压"))
             }
             if streaming {
+                videoStatistics = CarLifeDeliveryStatistics()
                 videoPacing = CarLifeVideoPacing()
                 parameterSetsSent = false
                 requestKeyframe(CWL("车机请求画面"))
@@ -749,13 +809,12 @@ private final class Session {
             send(encoderChannel, 65544, CarLifeProtoWriter().number(1, Int64(width)).number(2, Int64(height)).number(3, Int64(fps)).data)
         case 98313:
             try require(authenticated, "unexpected_phase")
-            streaming = true
+            videoStatistics = CarLifeDeliveryStatistics()
             videoPacing = CarLifeVideoPacing()
-            resetWindow(at: ProcessInfo.processInfo.systemUptime)
             onState?(CWL("CarLife：车机已请求画面，正在等待关键帧"))
             requestKeyframe(CWL("车机请求画面"))
         case 98314:
-            streaming = false
+            videoStatistics = nil
             releaseTouches()
             onState?(CWL("CarLife：车机暂停了画面"))
         case 98389:
@@ -788,12 +847,16 @@ private final class Session {
     // MARK: Video
 
     func video(picture: [Data], keyframe: Bool, parameterSets: [Data]) {
-        guard active, authenticated, streaming, let videoLink = channels[2], let profile else { return }
+        guard active, authenticated, let stats = videoStatistics, let videoLink = channels[2], let profile else { return }
+        stats.received()
         switch videoPacing.admit(keyframe: keyframe, pendingWrites: videoLink.pendingWrites,
                                  pendingBytes: videoLink.pendingBytes, fps: fps) {
         case .send: break
-        case .skip: return
+        case .skip:
+            stats.discarded()
+            return
         case .startDraining:
+            stats.discarded(congested: true)
             skips += 1
             if skips == 1 || skips % 10 == 0 { log?(CWL("车机网络跟不上，跳到下一个关键帧（第 {1} 次）", [String(describing: skips)])) }
             return
@@ -820,7 +883,21 @@ private final class Session {
                 }
             }
         }
-        guard send(2, 131073, annexB(units)) else {
+        let payload = annexB(units)
+        let byteCount = payload.count
+        let queuedAt = ProcessInfo.processInfo.systemUptime
+        guard send(2, 131073, payload, onWritten: { [weak self, weak videoLink, weak stats] in
+            guard let self, self.active, let videoLink, self.owns(videoLink) else { return }
+            self.framesSent += 1
+            // A paused or replaced stream may still have writes finishing on the same socket.
+            guard let stats else { return }
+            let first = stats.lastWrite == nil
+            stats.completed(bytes: byteCount, queuedAt: queuedAt, at: ProcessInfo.processInfo.systemUptime)
+            if first {
+                self.onState?(CWL("CarLife：正在向车机 {1} 发送 CarPlay 画面", [self.peer]))
+            }
+        }) else {
+            stats.discarded()
             videoPacing = CarLifeVideoPacing()
             requestKeyframe(CWL("车机请求画面"))
             return
@@ -829,10 +906,7 @@ private final class Session {
             parameterSetsSent = true
             videoPacing.sentKeyframe(at: ProcessInfo.processInfo.systemUptime)
         }
-        peakWrites = max(peakWrites, videoLink.pendingWrites)
-        peakBytes = max(peakBytes, videoLink.pendingBytes)
-        framesSent += 1
-        if framesSent == 1 { onState?(CWL("CarLife：正在向车机 {1} 发送 CarPlay 画面", [String(describing: peer)])) }
+        stats.submitted(pendingWrites: videoLink.pendingWrites, pendingBytes: videoLink.pendingBytes)
     }
 
     func tick() {
@@ -846,19 +920,10 @@ private final class Session {
         if now - lastSent.uptimeNanoseconds > 1_000_000_000, let link = channels[2] ?? channels[1], link.pendingWrites == 0 {
             send(link.channel, 131074)
         }
-        guard streaming, channels[2] != nil else { return }
-        let duration = uptime - windowStarted
-        if duration >= 5 {
-            log?(String(format: CWL("视频提交 %.1f FPS · 待写峰值 %d 包 / %.0f KiB · 积压 %d 次"),
-                Double(framesSent - windowFrames) / duration, peakWrites, Double(peakBytes) / 1024, skips - windowSkips))
-            resetWindow(at: uptime)
+        if let link = channels[2],
+           let window = videoStatistics?.report(at: uptime, pendingWrites: link.pendingWrites, pendingBytes: link.pendingBytes) {
+            log?(window.logLine(targetFPS: fps))
         }
-    }
-
-    private func resetWindow(at now: TimeInterval) {
-        windowStarted = now
-        windowFrames = framesSent; windowSkips = skips
-        peakWrites = 0; peakBytes = 0
     }
 
     private func requestKeyframe(_ reason: String?) {
@@ -873,11 +938,11 @@ private final class Session {
     }
 
     @discardableResult
-    private func send(_ channel: Int, _ id: Int, _ payload: Data = Data()) -> Bool {
+    private func send(_ channel: Int, _ id: Int, _ payload: Data = Data(), onWritten: (() -> Void)? = nil) -> Bool {
         guard active, let link = channels[channel] else { return false }
         do {
             let message = try crypto.transform(CarLifeMessage(channel: channel, id: id, payload: payload), encrypt: true)
-            link.write(try CarLifeFraming.encode(message))
+            link.write(try CarLifeFraming.encode(message), onWritten: onWritten)
             lastSent = .now()
             return true
         } catch {
@@ -969,6 +1034,7 @@ private final class Session {
     func close(reason: String) {
         guard active else { return }
         active = false
+        videoStatistics = nil
         log?(CWL("会话结束：{1}（已发送 {2} 帧）", [String(describing: reason), String(describing: framesSent)]))
         channels.values.forEach { $0.connection.cancel() }
         channels.removeAll()

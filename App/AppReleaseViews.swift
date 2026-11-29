@@ -193,22 +193,44 @@ struct ReleaseHistoryView: View {
 }
 
 struct ReleaseDetailView: View {
+    enum Context { case history, manualCheck, automaticCheck }
     let release: AppRelease
     let installed: String
     let canDownload: () -> Bool
+    var context: Context = .history
+    @Environment(\.dismiss) private var dismiss
+    @State private var expandedNotes = false
+
+    private var requiresNewerOS: Bool {
+        guard let minimum = release.update?.minimumOSVersion, let required = ReleaseVersion(minimum) else { return false }
+        let minimumOS = OperatingSystemVersion(majorVersion: required.components[0], minorVersion: required.components[1],
+                                               patchVersion: required.components[2])
+        return !ProcessInfo.processInfo.isOperatingSystemAtLeast(minimumOS)
+    }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 VStack(alignment: .leading, spacing: 10) {
+                    if context != .history {
+                        Label(CWL("发现新版本"), systemImage: "arrow.down.circle").foregroundStyle(.blue)
+                    }
                     Text("CarWithin \(release.version)").font(.title2.bold())
+                    if let update = release.update {
+                        Text(CWL("发布构建 {1}", [String(update.build)])).font(.subheadline).foregroundStyle(.secondary)
+                    }
                     Text(CWL("当前安装 {1}（{2}）", [String(describing: installed), String(describing: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "-")]))
                         .font(.subheadline).foregroundStyle(.secondary)
                     if let date = release.published_at {
                         Text(date, style: .date).font(.subheadline).foregroundStyle(.secondary)
                     }
                 }
-                ReleaseNotesView(markdown: release.body ?? CWL("此版本暂无更新说明。"))
+                ReleaseNotesView(markdown: release.update?.localizedNotes() ?? release.body ?? CWL("此版本暂无更新说明。"))
+                if release.update != nil, let body = release.body, !body.isEmpty {
+                    DisclosureGroup(CWL("完整发布说明"), isExpanded: $expandedNotes) {
+                        ReleaseNotesView(markdown: body).padding(.top, 12)
+                    }
+                }
                 Link(CWL("在 GitHub 查看"), destination: release.pageURL)
                     .frame(maxWidth: .infinity)
             }
@@ -219,10 +241,18 @@ struct ReleaseDetailView: View {
         .background(Color(uiColor: .systemGroupedBackground))
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 10) {
-                if let asset = release.ipa {
+                if requiresNewerOS, let minimum = release.update?.minimumOSVersion {
+                    Text(CWL("此版本需要 iOS {1} 或更高版本。", [minimum])).font(.footnote).foregroundStyle(.secondary)
+                } else if let asset = release.ipa {
                     ReleaseDownloadView(asset: asset, canDownload: canDownload)
                 } else {
                     Text(CWL("此版本暂无 IPA 附件。")).font(.footnote).foregroundStyle(.secondary)
+                }
+                if context == .automaticCheck {
+                    Button(CWL("下次再说")) { AppUpdatePolicy().snooze(); dismiss() }
+                        .buttonStyle(ReleaseActionStyle(kind: .secondary))
+                    Button(CWL("此版本不再提醒")) { AppUpdatePolicy().ignore(release); dismiss() }
+                        .buttonStyle(ReleaseActionStyle(kind: .outline))
                 }
             }
             .padding(.horizontal, 24)
@@ -233,8 +263,18 @@ struct ReleaseDetailView: View {
             .background(Color(uiColor: .systemGroupedBackground))
             .overlay(alignment: .top) { Divider() }
         }
-        .navigationTitle(CWL("版本详情"))
+        .navigationTitle(context == .history ? CWL("版本详情") : CWL("版本更新"))
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if context != .history {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(CWL("完成")) {
+                        if context == .automaticCheck { AppUpdatePolicy().snooze() }
+                        dismiss()
+                    }
+                }
+            }
+        }
     }
 }
 

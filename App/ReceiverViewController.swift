@@ -237,6 +237,11 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
     private var displayedVideo = false
     private var identity: AccessoryIdentity?
     private var running = false
+    private let updatePolicy = AppUpdatePolicy()
+    private var updateTimer: Timer?
+    private var updateCheckTask: Task<Void, Never>?
+    private var manualUpdateCheck = false
+    private weak var automaticUpdateSheet: UIViewController?
     private var lines: [String] = []
     private var handledLaunch = false
 
@@ -245,6 +250,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         if !running && !waitingForNetwork { modeChanged() }
         guard !handledLaunch else { return }
         handledLaunch = true
+        scheduleUpdateChecks()
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("--test-same-device-transport") {
             revealSettings()
@@ -674,6 +680,8 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
             name: AVAudioSession.routeChangeNotification, object: nil)
     }
     deinit {
+        updateTimer?.invalidate()
+        updateCheckTask?.cancel()
         wifiPathMonitor.cancel()
         networkStartupTask?.cancel()
     }
@@ -1369,6 +1377,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
             return
         }
         if !restartingAutomatically { networkRestartCount = 0 }
+        updateCheckTask?.cancel()
         clearStartupHint()
         view.endEditing(true)
         refreshNetworkAddresses()
@@ -1686,6 +1695,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
     }
     @objc private func becameActive() {
         refreshNetworkAddresses()
+        scheduleUpdateChecks()
         pictureInPicture.returnedToForeground()
         receiver.setLocalVideoEnabled(true)
         if running { UIApplication.shared.isIdleTimerDisabled = true }
@@ -1817,6 +1827,8 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         DispatchQueue.main.async { [weak self] in self?.applyAppearance() }
     }
     @objc private func backgrounded() {
+        updateTimer?.invalidate()
+        updateCheckTask?.cancel()
         receiverBrowser.stop()
         guard running else { return }
         // willResignActive may have failed to start it (e.g. the session was busy); try once more
@@ -2019,6 +2031,9 @@ extension ReceiverViewController {
             .externalLink(CWL("GitHub 项目"), icon: ("chevron.left.forwardslash.chevron.right", .systemIndigo)) {
                 UIApplication.shared.open(AppRelease.repository)
             },
+            .action(CWL("检查更新"), icon: ("arrow.clockwise.circle.fill", .systemBlue), detail: { [unowned self] in
+                self.updateCheckTask == nil ? nil : CWL("检查中…")
+            }) { [unowned self] in self.checkForUpdates(manual: true) },
             .action(CWL("版本记录"), icon: ("clock.arrow.circlepath", .systemPurple)) { [unowned self] in
                 self.showVersionHistory()
             },
@@ -2069,15 +2084,86 @@ extension ReceiverViewController {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
     }
 
+    private var canDownloadRelease: Bool {
+        !running && !waitingForNetwork && UIApplication.shared.applicationState == .active
+    }
+
+    private var canAutomaticallyCheckUpdates: Bool {
+        canDownloadRelease && viewIfLoaded?.window != nil && presentedViewController == nil && settingsNavigation == nil
+    }
+
+    private var canPresentManualUpdate: Bool {
+        guard let settings = settingsNavigation else { return false }
+        return settings.viewIfLoaded?.window != nil && !settings.isBeingDismissed && settings.presentedViewController == nil
+    }
+
+    private func scheduleUpdateChecks() {
+        updateTimer?.invalidate()
+        let timer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
+            self?.checkForUpdates(manual: false)
+        }
+        timer.fireDate = Date(timeIntervalSinceNow: 3)
+        updateTimer = timer
+    }
+
+    private func checkForUpdates(manual: Bool) {
+        guard UIApplication.shared.applicationState == .active else { return }
+        if manual { manualUpdateCheck = true }
+        else if !canAutomaticallyCheckUpdates || !updatePolicy.shouldCheck() { return }
+        // A tap during an automatic request should still show the result to the user.
+        guard updateCheckTask == nil else { return }
+        updateCheckTask = Task { [weak self] in
+            guard let self else { return }
+            defer {
+                self.updateCheckTask = nil
+                self.manualUpdateCheck = false
+                self.reloadVisibleSettings()
+            }
+            do {
+                let release = try await AppReleaseService().latest()
+                try Task.checkCancellation()
+                let manual = self.manualUpdateCheck
+                guard UIApplication.shared.applicationState == .active,
+                      manual ? self.canPresentManualUpdate : self.canAutomaticallyCheckUpdates else { return }
+                self.updatePolicy.succeeded()
+                let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "0"
+                if release.isNewer(than: self.installedAppVersion, build: Int(build) ?? 0) {
+                    if manual || !self.updatePolicy.isIgnored(release) {
+                        let details = ReleaseDetailView(release: release, installed: self.installedAppVersion,
+                            canDownload: { [weak self] in self?.canDownloadRelease == true },
+                            context: manual ? .manualCheck : .automaticCheck)
+                        self.presentReleaseView(details, automatic: !manual)
+                    }
+                } else if manual {
+                    self.alert(CWL("暂无可用更新"), CWL("当前安装 {1}（{2}）", [self.installedAppVersion, build]))
+                }
+            } catch {
+                guard !Task.isCancelled else { return }
+                self.updatePolicy.failed()
+                if self.manualUpdateCheck, self.canPresentManualUpdate, UIApplication.shared.applicationState == .active {
+                    self.alert(CWL("检查更新失败"), error.localizedDescription)
+                }
+            }
+        }
+        reloadVisibleSettings()
+    }
+
     private func showVersionHistory() {
+        presentReleaseView(ReleaseHistoryView(installed: installedAppVersion, canDownload: { [weak self] in
+            self?.canDownloadRelease == true
+        }))
+    }
+
+    private func presentReleaseView<Content: View>(_ content: Content, automatic: Bool = false) {
         let presenter = settingsNavigation ?? self
         guard presenter.presentedViewController == nil else { return }
-        let history = ReleaseHistoryView(installed: installedAppVersion, canDownload: { [weak self] in
-            self?.running == false && UIApplication.shared.applicationState == .active
-        })
-        let controller = UIHostingController(rootView: NavigationStack { history })
+        let controller = UIHostingController(rootView: NavigationStack { content })
         controller.modalPresentationStyle = .pageSheet
         controller.sheetPresentationController?.detents = [.large()]
+        if automatic {
+            automaticUpdateSheet = controller
+            controller.presentationController?.delegate = self
+        }
         presenter.present(controller, animated: true)
     }
 
@@ -3044,7 +3130,11 @@ extension ReceiverViewController: UIDocumentPickerDelegate {
 
 extension ReceiverViewController: UIAdaptivePresentationControllerDelegate {
     func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
-        settingsDismissed()
+        if presentationController.presentedViewController === automaticUpdateSheet {
+            updatePolicy.snooze()
+        } else {
+            settingsDismissed()
+        }
     }
 }
 

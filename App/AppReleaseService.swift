@@ -26,6 +26,11 @@ struct AppRelease: Decodable, Identifiable, Sendable {
     let draft: Bool
     let prerelease: Bool
     let assets: [Asset]
+    var update: IOSUpdateMetadata?
+
+    private enum CodingKeys: String, CodingKey {
+        case id, tag_name, name, body, published_at, draft, prerelease, assets
+    }
 
     private static let repositoryPath = "zzwh12/CarWithin"
     static let repository = URL(string: "https://github.com/\(repositoryPath)")!
@@ -33,17 +38,70 @@ struct AppRelease: Decodable, Identifiable, Sendable {
     var version: String { tag_name.hasPrefix("v") ? String(tag_name.dropFirst()) : tag_name }
     var pageURL: URL { Self.repository.appendingPathComponent("releases/tag").appendingPathComponent(tag_name) }
     var isStable: Bool { !draft && !prerelease && ReleaseVersion(version) != nil }
-    var ipa: Asset? {
-        let expected = Self.repository.appendingPathComponent("releases/download").appendingPathComponent(tag_name)
-        return assets.first {
-            $0.name.lowercased().hasSuffix(".ipa") && !$0.name.contains("/") && !$0.name.contains("\\")
+
+    fileprivate func downloadURL(for name: String) -> URL {
+        Self.repository.appendingPathComponent("releases/download").appendingPathComponent(tag_name).appendingPathComponent(name)
+    }
+
+    fileprivate func ipa(named name: String?) -> Asset? {
+        assets.first {
+            (name == nil || $0.name == name) && $0.name.lowercased().hasSuffix(".ipa") && !$0.name.contains("/") && !$0.name.contains("\\")
                 && $0.size > 0 && $0.size <= 500 * 1024 * 1024
-                && $0.browser_download_url == expected.appendingPathComponent($0.name)
+                && $0.browser_download_url == downloadURL(for: $0.name)
         }
+    }
+
+    var ipa: Asset? {
+        guard let asset = ipa(named: update?.ipaName) else { return nil }
+        guard let update, asset.digest == nil else { return asset }
+        return Asset(id: asset.id, name: asset.name, size: asset.size, browser_download_url: asset.browser_download_url,
+                     digest: "sha256:" + update.sha256)
+    }
+
+    func isNewer(than installedVersion: String, build installedBuild: Int) -> Bool {
+        if let update { return update.build > installedBuild }
+        guard let remote = ReleaseVersion(version), let installed = ReleaseVersion(installedVersion) else { return false }
+        return remote > installed
+    }
+
+    fileprivate var reminderID: String {
+        if let update { return "build-\(update.build)" }
+        return "version-\(version)"
     }
 }
 
-struct ReleaseVersion: Equatable {
+struct IOSUpdateMetadata: Decodable, Sendable {
+    let schemaVersion: Int
+    let product: String
+    let platform: String
+    let version: String
+    let build: Int
+    let minimumOSVersion: String
+    let releaseTag: String
+    let ipaName: String
+    let size: Int64
+    let sha256: String
+    let notes: String
+    let notesEn: String?
+
+    func localizedNotes(english: Bool = CarWithinLanguage.isEnglish) -> String {
+        guard english, let translated = notesEn?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !translated.isEmpty else { return notes }
+        return translated
+    }
+
+    func validate(for release: AppRelease) throws {
+        guard schemaVersion == 1, product == "CarWithin", platform == "ios", build > 0,
+              version == release.version, releaseTag == release.tag_name,
+              ReleaseVersion(minimumOSVersion) != nil, !notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              sha256.utf8.count == 64, sha256.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }),
+              release.assets.filter({ $0.name == ipaName }).count == 1,
+              let ipa = release.ipa(named: ipaName), ipa.size == size,
+              ipa.digest == nil || ipa.sha256 == sha256 else { throw ReleaseError.invalid }
+    }
+}
+
+struct ReleaseVersion: Comparable {
     let components: [Int]
     init?(_ value: String) {
         let parts = value.split(separator: ".", omittingEmptySubsequences: false)
@@ -55,6 +113,7 @@ struct ReleaseVersion: Equatable {
         guard numbers.count == parts.count else { return nil }
         components = numbers + Array(repeating: 0, count: 3 - numbers.count)
     }
+    static func < (lhs: Self, rhs: Self) -> Bool { lhs.components.lexicographicallyPrecedes(rhs.components) }
 }
 
 enum ReleaseError: LocalizedError {
@@ -80,6 +139,25 @@ struct AppReleaseService {
     }
     let session: URLSession
     init(session: URLSession = .shared) { self.session = session }
+
+    func latest() async throws -> AppRelease {
+        let (data, _) = try await read(AppRelease.releasesAPI.appendingPathComponent("latest"))
+        var release = try Self.decoder().decode(AppRelease.self, from: data)
+        guard release.isStable else { throw ReleaseError.invalid }
+
+        let manifests = release.assets.filter { $0.name == "ios-update.json" }
+        // This fork also publishes IPA-only releases with a numeric tag.
+        guard let manifest = manifests.first else { return release }
+        let address = release.downloadURL(for: manifest.name)
+        guard manifests.count == 1, manifest.browser_download_url == address,
+              manifest.size > 0, manifest.size <= 128 * 1024 else { throw ReleaseError.invalid }
+        let (metadata, _) = try await read(address)
+        guard metadata.count <= 128 * 1024,
+              let update = try? JSONDecoder().decode(IOSUpdateMetadata.self, from: metadata) else { throw ReleaseError.invalid }
+        try update.validate(for: release)
+        release.update = update
+        return release
+    }
 
     func history(page: Int) async throws -> Page {
         var components = URLComponents(url: AppRelease.releasesAPI, resolvingAgainstBaseURL: false)!
@@ -129,4 +207,29 @@ struct AppReleaseService {
             guard expected == actual else { throw ReleaseError.checksum }
         }
     }
+}
+
+struct AppUpdatePolicy {
+    static let interval: TimeInterval = 24 * 60 * 60
+    let defaults: UserDefaults
+    init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+    private let prefix = "carwithin.updates.zzwh12."
+
+    func shouldCheck(now: TimeInterval = Date().timeIntervalSince1970) -> Bool {
+        let checked = defaults.double(forKey: prefix + "checked")
+        return now >= defaults.double(forKey: prefix + "retry") && now >= defaults.double(forKey: prefix + "snooze")
+            && (checked == 0 || now < checked || now - checked >= Self.interval)
+    }
+    func succeeded(now: TimeInterval = Date().timeIntervalSince1970) {
+        defaults.set(now, forKey: prefix + "checked")
+        defaults.removeObject(forKey: prefix + "retry")
+    }
+    func failed(now: TimeInterval = Date().timeIntervalSince1970) {
+        defaults.set(now + 15 * 60, forKey: prefix + "retry")
+    }
+    func snooze(now: TimeInterval = Date().timeIntervalSince1970) {
+        defaults.set(now + Self.interval, forKey: prefix + "snooze")
+    }
+    func ignore(_ release: AppRelease) { defaults.set(release.reminderID, forKey: prefix + "ignored") }
+    func isIgnored(_ release: AppRelease) -> Bool { defaults.string(forKey: prefix + "ignored") == release.reminderID }
 }

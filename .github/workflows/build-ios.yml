@@ -34,6 +34,12 @@ jobs:
           bash Tools/test_zeeho_seplus.sh
           bash Tools/test_tailing.sh
 
+      - name: Test update checks
+        run: |
+          xcrun swiftc -parse-as-library Sources/TDSCarKitCore/Localization.swift App/AppReleaseService.swift \
+            Tools/UpdateSmoke.swift -o "$RUNNER_TEMP/update-smoke"
+          "$RUNNER_TEMP/update-smoke"
+
       - name: Package unsigned IPA
         run: |
           app="$RUNNER_TEMP/DerivedData/Build/Products/Release-iphoneos/TDSCarKit.app"

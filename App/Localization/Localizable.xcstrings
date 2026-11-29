@@ -8007,19 +8007,19 @@
         }
       }
     },
-    "视频提交 %.1f FPS · 待写峰值 %d 包 / %.0f KiB · 积压 %d 次": {
+    "实际发送 %.1f FPS（目标 %d）· 输入 %.1f FPS · 提交 %.1f FPS · 视频 %.2f Mbit/s · 最长帧间隔 %.0f ms · 写入最长 %.0f ms · 待写峰值 %d 包 / %.0f KiB · 丢弃 %d 帧 · 积压 %d 次": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Video queued %.1f FPS · peak pending %d packets / %.0f KiB · congestion events %d"
+            "value": "Sent %.1f FPS (target %d) · Input %.1f FPS · Submitted %.1f FPS · Video %.2f Mbit/s · Longest frame gap %.0f ms · Longest write %.0f ms · Peak pending %d packets / %.0f KiB · Dropped %d frames · Backlog events %d"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "视频提交 %.1f FPS · 待写峰值 %d 包 / %.0f KiB · 积压 %d 次"
+            "value": "实际发送 %.1f FPS（目标 %d）· 输入 %.1f FPS · 提交 %.1f FPS · 视频 %.2f Mbit/s · 最长帧间隔 %.0f ms · 写入最长 %.0f ms · 待写峰值 %d 包 / %.0f KiB · 丢弃 %d 帧 · 积压 %d 次"
           }
         }
       }
@@ -19161,6 +19161,193 @@
           "stringUnit": {
             "state": "translated",
             "value": "PXC 会话已关闭"
+          }
+        }
+      }
+    },
+    "检查更新": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check for Updates"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检查更新"
+          }
+        }
+      }
+    },
+    "检查中…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检查中…"
+          }
+        }
+      }
+    },
+    "检查更新失败": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Update Check Failed"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检查更新失败"
+          }
+        }
+      }
+    },
+    "完整发布说明": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Full Release Notes"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完整发布说明"
+          }
+        }
+      }
+    },
+    "发布构建 {1}": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Release Build {1}"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发布构建 {1}"
+          }
+        }
+      }
+    },
+    "发现新版本": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Update Available"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发现新版本"
+          }
+        }
+      }
+    },
+    "此版本需要 iOS {1} 或更高版本。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This version requires iOS {1} or later."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此版本需要 iOS {1} 或更高版本。"
+          }
+        }
+      }
+    },
+    "下次再说": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not Now"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下次再说"
+          }
+        }
+      }
+    },
+    "此版本不再提醒": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skip This Version"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此版本不再提醒"
+          }
+        }
+      }
+    },
+    "版本更新": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App Update"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "版本更新"
+          }
+        }
+      }
+    },
+    "暂无可用更新": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No Updates Available"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂无可用更新"
           }
         }
       }

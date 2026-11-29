@@ -14,6 +14,11 @@ Choose Browser, CarLife, AirPlay, or CarbitLink Direct under Settings → Connec
 - Extract `CarWithin-unsigned.ipa` from the artifact and sign and install it with an IPA sideloading tool using your own signing setup. Follow any iOS prompts for developer trust or Developer Mode.
 - The minimum installation target is iOS/iPadOS 16.0 on arm64; iOS 15 is not supported. Same-device CarPlay, audio, and background behavior still need testing on iOS 16.x hardware. CarWithin uses private iOS interfaces. Compatibility depends on the device, OS version, and signing setup, and OS updates can affect it.
 
+## What is new in 1.0.6
+
+- CarWithin checks this fork for updates while the app is idle in the foreground. To check immediately, open **Settings → About → Check for Updates**.
+- During CarLife projection, the diagnostic log shows input, submitted and sent FPS about every five seconds, along with video bitrate, the longest frame gap, write latency and dropped frames.
+
 ## What is new in 1.0.5
 
 - The new Connect on Launch switch is off by default. Enable it to start a connection with your saved output settings the next time you open CarWithin.
@@ -108,7 +113,7 @@ Code contributions in this release: [yiquchangge1](https://github.com/yiquchangg
 
 ## Release history
 
-Open **Settings → About → Version history** to browse releases published by this fork. After stopping CarPlay, you can download an attached IPA, then share it with your signing tool or save it to Files.
+Open **Settings → About → Version history** to browse releases published by this fork. Automatic checks run 24 hours apart after a successful check. You can defer a reminder or skip a release. After stopping CarPlay, you can download an attached IPA and share it with your signing tool or save it to Files.
 
 ## Troubleshooting
 
