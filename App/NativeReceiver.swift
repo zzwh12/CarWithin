@@ -412,7 +412,10 @@ final class NativeReceiver {
                     let units = (try? AnnexB.units(in: data)) ?? []
                     let keyframe = units.contains { codec.isRandomAccess($0) }
                     if keyframe { self.keyframeArrived() }
-                    self.videoOutput.append(data, codec: codec)
+                    // Browser and AirPlay need the stream even before their first viewer connects.
+                    if configuration.videoOutputPort != nil {
+                        self.videoOutput.append(data, codec: codec)
+                    }
                     if configuration.carbitAddress != nil {
                         self.pxcVideoOutput.append(data, codec: codec, keyframe: keyframe)
                     }
