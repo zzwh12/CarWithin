@@ -19351,6 +19351,91 @@
           }
         }
       }
+    },
+    "亿连连接中断（{1}），{2} 秒后重试": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CarbitLink connection interrupted ({1}). Retrying in {2} s."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "亿连连接中断（{1}），{2} 秒后重试"
+          }
+        }
+      }
+    },
+    "亿连已重新建立投屏连接": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CarbitLink projection reconnected."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "亿连已重新建立投屏连接"
+          }
+        }
+      }
+    },
+    "等待车机上的亿连，正在自动重连…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for CarbitLink on the head unit. Reconnecting…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待车机上的亿连，正在自动重连…"
+          }
+        }
+      }
+    },
+    "车机已暂停拉帧，等待亿连恢复…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The head unit paused frame requests. Waiting for CarbitLink to resume…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "车机已暂停拉帧，等待亿连恢复…"
+          }
+        }
+      }
+    },
+    "亿连车机重新打开了视频通道": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CarbitLink reopened the video channel"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "亿连车机重新打开了视频通道"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

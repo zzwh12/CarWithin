@@ -149,7 +149,7 @@ func verifyCarbitCroppedSPS() throws {
     print("PASS: Carbit 7.0.1 dimension check reproduces 486×1080 vs 496×1088 in the VideoToolbox SPS")
 }
 
-func verifyH264TestBars(_ data: Data, size: InstrumentFrameSize, greenCenter: Bool = false, contentHeight: Int? = nil) throws {
+func verifyH264TestBars(_ data: Data, size: InstrumentFrameSize, greenCenter: Bool = false, contentHeight: Int? = nil, swapped: Bool = false) throws {
     var parameters = VideoParameterSets(codec: .h264)
     var picture: [Data] = []
     for unit in try AnnexB.units(in: data) {
@@ -176,8 +176,9 @@ func verifyH264TestBars(_ data: Data, size: InstrumentFrameSize, greenCenter: Bo
     let left = row + (size.width / 4) * 4
     let right = row + (size.width * 3 / 4) * 4
     let middle = row + (size.width / 2) * 4
-    try require(bytes[left + 2] > 200 && bytes[left] < 50 && bytes[right] > 200 && bytes[right + 2] < 50,
-                "亿连接收的 H.264 应解出左红右蓝的测试画面")
+    let red = swapped ? right : left, blue = swapped ? left : right
+    try require(bytes[red + 2] > 200 && bytes[red] < 50 && bytes[blue] > 200 && bytes[blue + 2] < 50,
+                "亿连接收的 H.264 应解出当前源帧的红蓝色条")
     try require(greenCenter ? bytes[middle + 1] > 200 : bytes[middle + 1] < 50, "H.264 画面来源与当前模式应一致")
     if let contentHeight {
         let top = (size.height - contentHeight) / 2, bottom = top + contentHeight
@@ -234,6 +235,139 @@ func verifyCarbitLiveUpdates(_ video: TailingSocket, size: InstrumentFrameSize, 
     print("PASS: repeated Carbit pulls reused the static frame and displayed both live source changes")
 }
 
+private func answerAnnouncement(_ server: TailingSocket, accepted: Bool) throws {
+    let timeout = DispatchWorkItem { server.close() }
+    DispatchQueue.global().asyncAfter(deadline: .now() + 8, execute: timeout)
+    defer { timeout.cancel() }
+    let socket = try server.accept(remoteIP: "127.0.0.1")
+    defer { socket.close() }
+    let request = try TailingProtocol.readControl { try socket.readExactly($0) }
+    try require(request.command == 0x70000010, "模拟车机应收到新的连接声明")
+    try socket.write(TailingProtocol.control(0x70000011, payload: TailingProtocol.json(["status": accepted])))
+}
+
+private struct SimulatedMediaReceiver {
+    let control: TailingSocket, reverse: TailingSocket, auxiliary: TailingSocket, video: TailingSocket
+
+    init(ports: TailingPorts, profile: TailingDisplayProfile, panel: InstrumentFrameSize) throws {
+        func connect(_ port: UInt16) throws -> TailingSocket {
+            let socket = try TailingSocket.create()
+            try socket.connect(localIP: "127.0.0.1", remoteIP: "127.0.0.1", port: port)
+            return socket
+        }
+        let primary = try connect(ports.control)
+        let name = profile == .carbit ? "CARBIT-TEST" : "TL-DASH-V2"
+        try primary.write(TailingProtocol.control(0x10010, payload: TailingProtocol.json(["HUName": name, "HUID": "MEDIA-SMOKE"])))
+        let info = try TailingProtocol.object(TailingProtocol.readControl { try primary.readExactly($0) }.payload)
+        guard let signature = info["encryptedHUID"] as? String else { throw MediaSmokeError(message: "未收到媒体身份") }
+        let reverse = try connect(ports.control)
+        try reverse.write(TailingProtocol.control(0x20000))
+        _ = try TailingProtocol.readControl { try reverse.readExactly($0) }
+        for _ in 0..<(profile.usesH264 ? 6 : 5) {
+            let m = try TailingProtocol.readControl { try reverse.readExactly($0) }
+            try reverse.write(TailingProtocol.control(m.command == 0x205a0 ? 0x80000010 : m.command + 1, identifier: m.identifier))
+        }
+        let aux = try connect(ports.auxiliary)
+        var config = Data()
+        config.appendLE(UInt16(panel.width)); config.appendLE(UInt16(panel.height))
+        config.appendLE(UInt32(0))
+        let codec: UInt32 = profile.usesH264 ? TailingVideoFormat.h264.rawValue : 0
+        config.appendLE(codec); config.appendLE(codec)
+        config.append(Data(count: 16)); config.append(Data(signature.utf8))
+        try aux.write(TailingProtocol.auxiliary(0x10, payload: config))
+        _ = try TailingProtocol.readAuxiliary { try aux.readExactly($0) }
+        try aux.write(TailingProtocol.auxiliary(0x70))
+        _ = try TailingProtocol.readAuxiliary { try aux.readExactly($0) }
+        self.control = primary; self.reverse = reverse; self.auxiliary = aux
+        video = try connect(ports.video)
+    }
+
+    func pull() throws -> Data {
+        try video.write(TailingProtocol.auxiliary(0x72))
+        let length = Int(try video.readExactly(4, timeout: 5).uint32LE(0))
+        try require((1...8 * 1024 * 1024).contains(length), "模拟车机应收到完整视频帧")
+        return try video.readExactly(length, timeout: 5)
+    }
+
+    func close() { [video, auxiliary, reverse, control].forEach { $0.close() } }
+}
+
+func verifyCarbitReconnect() throws {
+    let announcement = try TailingSocket.listening(localIP: "127.0.0.1", port: 0)
+    defer { announcement.close() }
+    let reserved = try (0..<3).map { _ in try TailingSocket.listening(localIP: "127.0.0.1", port: 0) }
+    let ports = try TailingPorts(control: reserved[0].localPort, auxiliary: reserved[1].localPort,
+                                 video: reserved[2].localPort, announcement: announcement.localPort)
+    reserved.forEach { $0.close() }
+    let panel = InstrumentFrameSize(width: 1908, height: 672), source = InstrumentFrameSize(width: 1904, height: 672)
+    let bars = try makeH264TestBars(source), swapped = try makeH264TestBars(source, swapped: true)
+    let identity = try TailingIdentity.generate()
+    let attempts = MediaBox(0)
+    let connection = TailingConnection(localIP: "127.0.0.1", targetIP: "127.0.0.1", profile: .carbit,
+        phone: .init(package: "test.carwithin", versionCode: 1, model: "iPhone", systemVersion: "17.0", width: 1170, height: 2532, rotation: 0),
+        ports: ports, identityProvider: { attempts.set(attempts.get() + 1); return identity }, sourceSize: source, log: { print($0) })
+
+    // These two callbacks run on the main queue, just as they do on the phone.
+    var status = "", previews = 0
+    func waitFor(_ message: String, seconds: TimeInterval = 4, until ready: () -> Bool) throws {
+        let deadline = Date(timeIntervalSinceNow: seconds)
+        while !ready(), Date() < deadline { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01)) }
+        try require(ready(), message + " / " + status)
+    }
+    let sending = CWL("正在发送 · {1} · {2}", [source.description, "H.264"])
+    let paused = CWL("车机已暂停拉帧，等待亿连恢复…")
+    let retrying = CWL("等待车机上的亿连，正在自动重连…")
+    let waiting = CWL("亿连已协商 {1}，等待车机拉帧", [source.description])
+    let output = PXCH264Output()
+    output.start(connection: connection, frameRate: .fps60, sourceSize: source,
+                 onPreview: { _ in previews += 1 }, onState: { status = $0 }, requestKeyframe: {})
+    defer { output.stop() }
+    output.append(bars, codec: .h264, keyframe: true)
+    try answerAnnouncement(announcement, accepted: true)
+    let first = try SimulatedMediaReceiver(ports: ports, profile: .carbit, panel: panel)
+    defer { first.close() }
+    try waitFor("本机预览就绪") { previews > 0 }
+    try verifyH264TestBars(first.pull(), size: source)
+    try waitFor("首帧发送状态") { status == sending }
+    try waitFor("短暂暂停应显示等待拉帧", seconds: 6) { status == paused }
+    try verifyH264TestBars(first.pull(), size: source)
+    try waitFor("原连接恢复后应能继续投屏") { status == sending }
+
+    first.video.close() // The head unit closes video while the iPhone's CarPlay source stays up.
+    try waitFor("视频 EOF 应立即退出发送状态") { status == retrying }
+    let before = previews
+    output.append(swapped, codec: .h264, keyframe: true)
+    try waitFor("重连期间本机仍应显示新的 CarPlay 画面") { previews > before }
+    try answerAnnouncement(announcement, accepted: false) // Receiver still in the background.
+    try answerAnnouncement(announcement, accepted: true)
+    let second = try SimulatedMediaReceiver(ports: ports, profile: .carbit, panel: panel)
+    defer { second.close() }
+    try waitFor("重新协商后应先等待拉帧") { status == waiting }
+    try verifyH264TestBars(second.pull(), size: source, swapped: true)
+    try waitFor("重连首帧写入后应显示发送中") { status == sending }
+
+    // A fresh video callback can arrive before the old peer sends FIN.
+    let duplicate = try TailingSocket.create()
+    defer { duplicate.close() }
+    try duplicate.connect(localIP: "127.0.0.1", remoteIP: "127.0.0.1", port: ports.video)
+    try waitFor("旧连接仍打开时也应能重新协商") { status == retrying }
+    try answerAnnouncement(announcement, accepted: true)
+    let third = try SimulatedMediaReceiver(ports: ports, profile: .carbit, panel: panel)
+    defer { third.close() }
+    try verifyH264TestBars(third.pull(), size: source, swapped: true)
+    try waitFor("长期无拉帧先显示暂停", seconds: 6) { status == paused }
+    try waitFor("半开连接应退出并重试", seconds: 14) { status == retrying }
+    let started = attempts.get()
+    output.stop()
+    RunLoop.main.run(until: Date(timeIntervalSinceNow: 1.5))
+    try require(attempts.get() == started, "手动停止后不应再发起连接")
+    for port in [ports.control, ports.auxiliary, ports.video] {
+        let socket = try TailingSocket.listening(localIP: "127.0.0.1", port: port)
+        socket.close()
+    }
+    print("PASS: Carbit pause, video EOF, rejected retry, fresh and half-open sessions, decoded recovery IDR, live preview and cancelled backoff")
+}
+
 /// Real VT H.264 → decoder → Core Image JPEG → pull-frame socket round trip on loopback.
 func tailingMediaSmoke() throws {
     let accessUnit = try makeH264TestBars(.init(width: 960, height: 544))
@@ -248,43 +382,14 @@ func tailingMediaSmoke() throws {
     let identity = try TailingIdentity.generate()
     let done = DispatchSemaphore(value: 0)
     DispatchQueue.global().async {
-        var sockets: [TailingSocket] = []
-        defer { sockets.forEach { $0.close() }; done.signal() }
-        func connect(_ port: UInt16) throws -> TailingSocket {
-            let s = try TailingSocket.create(); sockets.append(s)
-            try s.connect(localIP: "127.0.0.1", remoteIP: "127.0.0.1", port: port)
-            return s
-        }
+        defer { done.signal() }
         do {
-            let a = try announcement.accept(remoteIP: "127.0.0.1"); sockets.append(a)
-            _ = try TailingProtocol.readControl { try a.readExactly($0) }
-            try a.write(TailingProtocol.control(0x70000011, payload: TailingProtocol.json(["status": true])))
-            let control = try connect(ports.control)
-            try control.write(TailingProtocol.control(0x10010,
-                payload: TailingProtocol.json(["HUName": "TL-DASH-V2", "HUID": "MEDIA-SMOKE"])))
-            let info = try TailingProtocol.object(TailingProtocol.readControl { try control.readExactly($0) }.payload)
-            let signature = info["encryptedHUID"] as! String
-            let reverse = try connect(ports.control)
-            try reverse.write(TailingProtocol.control(0x20000))
-            _ = try TailingProtocol.readControl { try reverse.readExactly($0) }
-            for _ in 0..<5 {
-                let m = try TailingProtocol.readControl { try reverse.readExactly($0) }
-                try reverse.write(TailingProtocol.control(m.command == 0x205a0 ? 0x80000010 : m.command + 1, identifier: m.identifier))
-            }
-            let aux = try connect(ports.auxiliary)
-            var config = Data(); config.appendLE(UInt32(272 << 16 | 480))
-            config.append(Data(repeating: 0, count: 28)); config.append(Data(signature.utf8))
-            try aux.write(TailingProtocol.auxiliary(0x10, payload: config))
-            _ = try TailingProtocol.readAuxiliary { try aux.readExactly($0) }
-            try aux.write(TailingProtocol.auxiliary(0x70))
-            _ = try TailingProtocol.readAuxiliary { try aux.readExactly($0) }
-            let video = try connect(ports.video)
+            try answerAnnouncement(announcement, accepted: true)
+            let receiver = try SimulatedMediaReceiver(ports: ports, profile: .tailing43, panel: .init(width: 480, height: 272))
+            defer { receiver.close() }
             var previous: Data?
             for _ in 0..<3 {
-                try video.write(TailingProtocol.auxiliary(0x72))
-                let length = Int(try video.readExactly(4, timeout: 20).uint32LE(0))
-                try require((1...1_000_000).contains(length), "JPEG 长度合理")
-                let jpeg = try video.readExactly(length)
+                let jpeg = try receiver.pull()
                 if let previous { try require(jpeg == previous, "静态画面复用最新 JPEG") }
                 previous = jpeg
                 try verifyJPEGTestBars(jpeg, size: .init(width: 480, height: 272))

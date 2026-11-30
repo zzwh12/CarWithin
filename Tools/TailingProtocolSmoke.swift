@@ -37,6 +37,7 @@ struct TailingTests {
         try verifyCarbitDeliveryStatistics()
         try verifyCarbitPreviewSample()
         try verifyCarbitCroppedSPS()
+        try verifyCarbitReconnect()
         try tailingJPEGSizeSmoke()
         try tailingMediaSmoke()
         #endif

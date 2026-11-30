@@ -148,9 +148,10 @@ final class TailingConnection: @unchecked Sendable {
         ])))
         let reply = try TailingProtocol.readControl { try announcement.readExactly($0, timeout: 3) }
         guard reply.command == 0x70000011,
-              try TailingProtocol.object(reply.payload)["status"] as? Bool == true else {
+              let accepted = try TailingProtocol.object(reply.payload)["status"] as? Bool else {
             throw TailingError.protocolFailure(CWL("目标设备未接受 iOS 投屏请求"))
         }
+        guard accepted else { throw TailingError.receiverUnavailable }
         let deadline = Date().addingTimeInterval(20)
         condition.lock()
         defer { condition.unlock() }
@@ -176,8 +177,8 @@ final class TailingConnection: @unchecked Sendable {
     }
 
     @discardableResult
-    func waitForFrameRequest() throws -> (size: InstrumentFrameSize, format: TailingVideoFormat) {
-        _ = try readFrameRequest()
+    func waitForFrameRequest(onCarbitIdle: () -> Void = {}) throws -> (size: InstrumentFrameSize, format: TailingVideoFormat) {
+        _ = try readFrameRequest(onCarbitIdle: onCarbitIdle)
         condition.lock()
         defer { condition.unlock() }
         try checkLocked()
@@ -225,15 +226,24 @@ final class TailingConnection: @unchecked Sendable {
         return video
     }
 
-    private func readFrameRequest() throws -> TimeInterval {
+    private func readFrameRequest(onCarbitIdle: () -> Void = {}) throws -> TimeInterval {
         let socket = try videoSocket()
         let pullStarted = ProcessInfo.processInfo.systemUptime
         let request: TailingProtocol.Auxiliary
         do {
-            var waitingForHeader = profile == .carbit
+            var readingHeader = true
             request = try TailingProtocol.readAuxiliary { count in
-                defer { waitingForHeader = false }
-                return try socket.readExactly(count, timeout: 5, waitForFirstByte: waitingForHeader)
+                defer { readingHeader = false }
+                guard profile == .carbit, readingHeader else { return try socket.readExactly(count, timeout: 5) }
+                // A pause between pulls is normal. Timeout on a single byte so a partial
+                // header is never discarded or mistaken for the start of another request.
+                let first: Data
+                do { first = try socket.readExactly(1, timeout: 3) }
+                catch TailingError.timeout {
+                    onCarbitIdle()
+                    first = try socket.readExactly(1, timeout: 12)
+                }
+                return try first + socket.readExactly(count - 1, timeout: 5)
             }
         } catch {
             throw terminalError(or: TailingError.channel(CWL("等待视频拉帧请求"), error))
@@ -257,7 +267,13 @@ final class TailingConnection: @unchecked Sendable {
         return fallback
     }
 
-    func close() {
+    func newConnection() -> TailingConnection {
+        TailingConnection(localIP: localIP, targetIP: targetIP, profile: profile, phone: phone,
+                          ports: ports, identityProvider: identityProvider, sourceSize: sourceSize,
+                          onCarbitTouches: onCarbitTouches, log: log)
+    }
+
+    func close(notifyPeer: Bool = true) {
         condition.lock()
         if closed {
             while !closeComplete { condition.wait() }
@@ -267,7 +283,7 @@ final class TailingConnection: @unchecked Sendable {
         closed = true
         let sockets = resources
         let pendingTimers = timers
-        let reverse = failure == nil ? reverseControl : nil
+        let reverse = notifyPeer && failure == nil ? reverseControl : nil
         resources.removeAll(); timers.removeAll()
         condition.broadcast()
         condition.unlock()
@@ -302,9 +318,16 @@ final class TailingConnection: @unchecked Sendable {
                 if profile.usesH264 { log(CWL("{1} TCP{2} 已回连", [profile.name, String(port)])) }
                 if port == ports.video {
                     condition.lock()
+                    let replacingCarbitVideo = profile == .carbit && video != nil && !closed
                     if video == nil && !closed { video = socket; condition.broadcast() }
                     else { socket.close() }
                     condition.unlock()
+                    if replacingCarbitVideo {
+                        // The reopened receiver called back before its old stream reached EOF.
+                        // Renegotiate its control and video channels together.
+                        fail(TailingError.channel(CWL("亿连车机重新打开了视频通道"), TailingError.closed))
+                        return
+                    }
                 } else {
                     DispatchQueue.global(qos: .userInitiated).async { [self] in
                         do {

@@ -82,7 +82,8 @@ final class PXCH264Output {
         private var decodeError: Error?
         private var encoded: Result<H264EncodedFrame, Error>?
 
-        private let connection: TailingConnection
+        private let stopRequested = DispatchSemaphore(value: 0)
+        private var connection: TailingConnection
         private let profile: TailingDisplayProfile
         private let frameRate: ZeehoFrameRate
         private let sourceSize: InstrumentFrameSize
@@ -150,108 +151,150 @@ final class PXCH264Output {
 
         func start() {
             report(profile == .carbit ? CWL("正在连接亿连…") : CWL("正在连接极核仪表…"))
-            DispatchQueue.global(qos: .userInitiated).async { [self] in
+            DispatchQueue.global(qos: .userInitiated).async { [self] in run() }
+        }
+
+        private func run() {
+            var current = lock.withLock { connection }
+            var retryDelay = 1
+            var reconnecting = false
+            while active {
                 do {
-                    let initialSize = try connection.start()
-                    guard active else { return }
-                    if profile == .carbit {
-                        report(CWL("亿连已协商 {1}，等待车机拉帧", [initialSize.description]))
-                    } else {
-                        report(CWL("{1}已建立视频通道 · {2}，等待 CarPlay 画面…", [profile.name, initialSize.description]))
-                    }
-                    if isRelaying, sourceSize != initialSize {
-                        lock.withLock { usesRelay = false }
-                        onLog("直传尺寸 \(sourceSize) 与仪表 \(initialSize) 不同，本次改用兼容转码")
+                    let size = try current.start()
+                    guard active else { break }
+                    if reconnecting {
+                        onLog(CWL("亿连已重新建立投屏连接"))
                         requestKeyframe()
                     }
-                    if isRelaying {
-                        onLog("极核使用 H.264 原码流直传，不执行手机端解码、缩放或编码；仪表兼容性需实测")
-                        try runRelay(size: initialSize)
-                    } else {
-                        onLog("\(profile.name)使用兼容转码，CarPlay 源画面 \(sourceSize)，输出 \(initialSize)")
-                        var first = true
-                        var wasTesting = false
-                        var waitingForSource = false
-                        var delivery = CarbitDeliveryStatistics()
-                        var nextFrame = ProcessInfo.processInfo.systemUptime
-                        let frameInterval = 1.0 / Double(frameRate.rawValue)
-                        while active {
-                            try connection.checkHealth()
-                            if profile != .carbit && !queue.sync(execute: { latest != nil }) {
-                                Thread.sleep(forTimeInterval: 0.05)
-                                continue
-                            }
-                            let remaining = nextFrame - ProcessInfo.processInfo.systemUptime
-                            if remaining > 0 { Thread.sleep(forTimeInterval: min(remaining, 0.04)); continue }
-                            let pullStarted = ProcessInfo.processInfo.systemUptime
-                            let (size, format) = try connection.waitForFrameRequest()
-                            let now = ProcessInfo.processInfo.systemUptime
-                            nextFrame = now + frameInterval
-                            guard active else { break }
-                            let pattern = profile == .carbit ? try testImageForPull(size: size, at: now) : nil
-                            guard var picture = pattern.map({ Picture(image: $0, sequence: 0) }) ?? lock.withLock({ latest }) else {
-                                guard profile == .carbit else { continue }
-                                try connection.sendEmptyCarbitFrame()
-                                if !waitingForSource {
-                                    onLog(CWL("亿连已拉帧，已回应空帧并请求 CarPlay 关键帧"))
-                                    requestKeyframe()
-                                }
-                                report(CWL("车机已拉帧 · {1} · 等待 CarPlay 画面", [size.description]))
-                                waitingForSource = true
-                                first = true
-                                continue
-                            }
-                            waitingForSource = false
-                            let testing = pattern != nil
-                            let frame: Data
-                            if format == .jpeg {
-                                frame = try queue.sync { try jpeg(picture.image, size: size) }
-                            } else {
-                                var result = queue.sync {
-                                    encode(picture.image, size: size, at: now, forceKeyframe: first || testing != wasTesting)
-                                }
-                                // A retry still answers the same pull. Keep test pictures separate from live frames.
-                                let retryUntil = ProcessInfo.processInfo.systemUptime + 1
-                                while result == nil && active && ProcessInfo.processInfo.systemUptime < retryUntil {
-                                    Thread.sleep(forTimeInterval: profile == .carbit ? frameInterval : 0.05)
-                                    guard active else { break }
-                                    result = queue.sync {
-                                        if !testing, let current = lock.withLock({ latest }) { picture = current }
-                                        return encode(picture.image, size: size, at: ProcessInfo.processInfo.systemUptime,
-                                                      forceKeyframe: true)
-                                    }
-                                }
-                                guard active else { break }
-                                guard let result else { throw TailingError.timeout(CWL("等待 H.264 编码画面")) }
-                                frame = result.data
-                            }
-                            let writeStarted = ProcessInfo.processInfo.systemUptime
-                            try connection.sendFrame(frame, format: format)
-                            if profile == .carbit {
-                                if testing {
-                                    delivery = CarbitDeliveryStatistics()
-                                } else if let summary = delivery.record(source: picture.sequence, bytes: frame.count,
-                                    pullStarted: pullStarted, received: now, writeStarted: writeStarted,
-                                    sent: ProcessInfo.processInfo.systemUptime) {
-                                    onLog(summary.logLine)
-                                }
-                            }
-                            first = format == .jpeg
-                            if testing && !wasTesting {
-                                onLog(CWL("亿连测试色条已发送 · {1} · {2}", [size.description, format.name]))
-                            }
-                            wasTesting = testing
-                            reportFrameSent(size: size, format: format, testing: testing)
-                        }
-                    }
+                    retryDelay = 1
+                    sentPicture = false
+                    try stream(connection: current, initialSize: size)
+                    break
                 } catch {
-                    if active {
+                    guard active else { break }
+                    guard profile == .carbit, (error as? TailingError)?.allowsReconnect == true else {
                         onLog(CWL("{1}输出失败：{2}", [profile.name, error.localizedDescription]))
                         report(CWL("{1}连接失败：{2}", [profile.name, error.localizedDescription]))
+                        break
                     }
+                    report(CWL("等待车机上的亿连，正在自动重连…"))
+                    onLog(CWL("亿连连接中断（{1}），{2} 秒后重试", [error.localizedDescription, String(retryDelay)]))
                 }
-                connection.close()
-                queue.async { [self] in close() }
+                // Keep decoding the local CarPlay source and preview. Release every old listener
+                // before announcing the replacement, and let Stop interrupt the backoff.
+                current.close(notifyPeer: false)
+                guard stopRequested.wait(timeout: .now() + .seconds(retryDelay)) == .timedOut else { break }
+                let next = current.newConnection()
+                let installed = lock.withLock {
+                    guard !cancelled else { return false }
+                    connection = next
+                    return true
+                }
+                guard installed else { break }
+                current = next
+                reconnecting = true
+                retryDelay = min(retryDelay * 2, 8)
+            }
+            current.close()
+            queue.async { [self] in close() }
+        }
+
+        private func stream(connection: TailingConnection, initialSize: InstrumentFrameSize) throws {
+            if profile == .carbit {
+                report(CWL("亿连已协商 {1}，等待车机拉帧", [initialSize.description]))
+            } else {
+                report(CWL("{1}已建立视频通道 · {2}，等待 CarPlay 画面…", [profile.name, initialSize.description]))
+            }
+            if isRelaying, sourceSize != initialSize {
+                lock.withLock { usesRelay = false }
+                onLog("直传尺寸 \(sourceSize) 与仪表 \(initialSize) 不同，本次改用兼容转码")
+                requestKeyframe()
+            }
+            if isRelaying {
+                onLog("极核使用 H.264 原码流直传，不执行手机端解码、缩放或编码；仪表兼容性需实测")
+                try runRelay(connection: connection, size: initialSize)
+            } else {
+                onLog("\(profile.name)使用兼容转码，CarPlay 源画面 \(sourceSize)，输出 \(initialSize)")
+                var first = true
+                var wasTesting = false
+                var waitingForSource = false
+                var delivery = CarbitDeliveryStatistics()
+                var nextFrame = ProcessInfo.processInfo.systemUptime
+                let frameInterval = 1.0 / Double(frameRate.rawValue)
+                while active {
+                    try connection.checkHealth()
+                    if profile != .carbit && !queue.sync(execute: { latest != nil }) {
+                        Thread.sleep(forTimeInterval: 0.05)
+                        continue
+                    }
+                    let remaining = nextFrame - ProcessInfo.processInfo.systemUptime
+                    if remaining > 0 { Thread.sleep(forTimeInterval: min(remaining, 0.04)); continue }
+                    let pullStarted = ProcessInfo.processInfo.systemUptime
+                    let (size, format) = try connection.waitForFrameRequest {
+                        first = true
+                        delivery = CarbitDeliveryStatistics()
+                        let message = CWL("车机已暂停拉帧，等待亿连恢复…")
+                        report(message)
+                        onLog(message)
+                    }
+                    let now = ProcessInfo.processInfo.systemUptime
+                    nextFrame = now + frameInterval
+                    guard active else { break }
+                    let pattern = profile == .carbit ? try testImageForPull(size: size, at: now) : nil
+                    guard var picture = pattern.map({ Picture(image: $0, sequence: 0) }) ?? lock.withLock({ latest }) else {
+                        guard profile == .carbit else { continue }
+                        try connection.sendEmptyCarbitFrame()
+                        if !waitingForSource {
+                            onLog(CWL("亿连已拉帧，已回应空帧并请求 CarPlay 关键帧"))
+                            requestKeyframe()
+                        }
+                        report(CWL("车机已拉帧 · {1} · 等待 CarPlay 画面", [size.description]))
+                        waitingForSource = true
+                        first = true
+                        continue
+                    }
+                    waitingForSource = false
+                    let testing = pattern != nil
+                    let frame: Data
+                    if format == .jpeg {
+                        frame = try queue.sync { try jpeg(picture.image, size: size) }
+                    } else {
+                        var result = queue.sync {
+                            encode(picture.image, size: size, at: now, forceKeyframe: first || testing != wasTesting)
+                        }
+                        // A retry still answers the same pull. Keep test pictures separate from live frames.
+                        let retryUntil = ProcessInfo.processInfo.systemUptime + 1
+                        while result == nil && active && ProcessInfo.processInfo.systemUptime < retryUntil {
+                            Thread.sleep(forTimeInterval: profile == .carbit ? frameInterval : 0.05)
+                            guard active else { break }
+                            result = queue.sync {
+                                if !testing, let current = lock.withLock({ latest }) { picture = current }
+                                return encode(picture.image, size: size, at: ProcessInfo.processInfo.systemUptime,
+                                              forceKeyframe: true)
+                            }
+                        }
+                        guard active else { break }
+                        guard let result else { throw TailingError.timeout(CWL("等待 H.264 编码画面")) }
+                        frame = result.data
+                    }
+                    let writeStarted = ProcessInfo.processInfo.systemUptime
+                    try connection.sendFrame(frame, format: format)
+                    if profile == .carbit {
+                        if testing {
+                            delivery = CarbitDeliveryStatistics()
+                        } else if let summary = delivery.record(source: picture.sequence, bytes: frame.count,
+                            pullStarted: pullStarted, received: now, writeStarted: writeStarted,
+                            sent: ProcessInfo.processInfo.systemUptime) {
+                            onLog(summary.logLine)
+                        }
+                    }
+                    first = format == .jpeg
+                    if testing && !wasTesting {
+                        onLog(CWL("亿连测试色条已发送 · {1} · {2}", [size.description, format.name]))
+                    }
+                    wasTesting = testing
+                    reportFrameSent(size: size, format: format, testing: testing)
+                }
             }
         }
 
@@ -307,9 +350,13 @@ final class PXCH264Output {
         }
 
         func cancel() {
-            lock.withLock { cancelled = true }
+            let current = lock.withLock {
+                cancelled = true
+                return connection
+            }
+            stopRequested.signal()
             relayCondition.lock(); relayCondition.broadcast(); relayCondition.unlock()
-            connection.close()
+            current.close()
         }
 
         func append(_ data: Data, keyframe: Bool) {
@@ -402,7 +449,7 @@ final class PXCH264Output {
             return relayBuffer.pop()
         }
 
-        private func runRelay(size: InstrumentFrameSize) throws {
+        private func runRelay(connection: TailingConnection, size: InstrumentFrameSize) throws {
             var lastPicture = ProcessInfo.processInfo.systemUptime
             while active {
                 try connection.checkHealth()
@@ -541,6 +588,7 @@ final class PXCH264Output {
                 }
                 let frame = try result?.get()
                 if frame?.isKeyframe == true { lastKeyframe = now }
+                if profile == .carbit, forceKeyframe, frame?.isKeyframe != true { return nil }
                 return frame
             } catch H264EncoderError.frameDropped {
                 return nil
@@ -682,10 +730,14 @@ final class PXCH264Output {
         }
 
         private func report(_ message: String) {
-            guard active, message != status else { return }
-            status = message
+            let changed = lock.withLock {
+                guard !cancelled, status != message else { return false }
+                status = message
+                return true
+            }
+            guard changed else { return }
             DispatchQueue.main.async { [weak self] in
-                guard let self, self.active else { return }
+                guard let self, self.lock.withLock({ !self.cancelled && self.status == message }) else { return }
                 self.onState(message)
             }
         }
@@ -698,12 +750,13 @@ final class PXCH264Output {
         }
 
         func close() {
-            let needsClose = lock.withLock {
-                defer { acceptingFrames = false }
-                return acceptingFrames
+            let current: TailingConnection? = lock.withLock {
+                guard acceptingFrames else { return nil }
+                acceptingFrames = false
+                return connection
             }
-            guard needsClose else { return }
-            connection.close()
+            guard let current else { return }
+            current.close()
             decodeQueue.async { [self] in
                 decoder?.invalidate()
                 decoder = nil
