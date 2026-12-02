@@ -42,7 +42,7 @@ struct TailingTests {
         try tailingMediaSmoke()
         #endif
         try dimensions()
-        try carbitCodes()
+        try carbitDiscovery()
         try cfmotoNegotiationSmoke()
         try frames()
         try identity()
@@ -65,31 +65,86 @@ struct TailingTests {
                                 reported: .init(width: 1440, height: 3200), expected: .init(width: 480, height: 1072))
         try rejectedInstrument()
         try rejectedInstrument(profile: .carbit)
-        print("PASS: Carbit QR parsing, consecutive 0x103a0/0x10020/0x10430 receipts and unknown-command tolerance on both control sockets, H.264 frames, display resize and mirroring capability checks")
+        print("PASS: Carbit consecutive 0x103a0/0x10020/0x10430 receipts and unknown-command tolerance on both control sockets, H.264 frames, display resize and mirroring capability checks")
         try cancelledHandshake()
+        try cancelledCarbitDiscovery(identity: stableIdentity)
         print("PASS: 台铃拆包/合包、长度校验、RSA2048/type1、TCP取消、模拟仪表握手/逐帧拉取/保活/重启、错误型号拒绝、协商中停止")
     }
 
-    private static func carbitCodes() throws {
-        let chinese = "蒙迪欧-" + String(repeating: "车", count: 7) + "A"
-        try expect(CarbitConnectionCode("WIFI:S:\(chinese);;").ssid == chinese, "中文 SSID 可使用全部 32 个 UTF-8 字节")
-        try expect(CarbitConnectionCode("WIFI:S:\(chinese)B;;").ssid == nil, "超出 32 字节的 SSID 不应写入预设")
-        try expect(CarbitConnectionCode("easyconn://pair?ssid=%E8%92%99%E8%BF%AA%E6%AC%A7").ssid == "蒙迪欧",
-                   "保留连接链接内的中文 SSID")
-        let url = CarbitConnectionCode("easyconn://pair?ssid=Ford%20WiFi&huip=192.168.43.1")
-        try expect(url.address == "192.168.43.1" && url.ssid == "Ford WiFi", "读取连接参数")
-        let json = CarbitConnectionCode(#"{"HUIP":"172.16.0.5","WiFiName":"Ford"}"#)
-        try expect(json.address == "172.16.0.5" && json.ssid == "Ford", "JSON 连接参数")
-        let wifi = CarbitConnectionCode(#"WIFI:T:WPA;S:Ford\;WiFi;P:sample;;"#)
-        try expect(wifi.ssid == "Ford;WiFi" && wifi.address == nil, "Wi-Fi 二维码只提取网络名")
-        try expect(CarbitConnectionCode("http://192.168.1.17:10930").address == "192.168.1.17", "本地链接")
-        try expect(CarbitConnectionCode("10.0.0.1").address == "10.0.0.1", "私网 IPv4")
-        for text in ["https://carbit.com.cn/download", "opaque-token", "127.0.0.1", "172.32.0.1", "224.0.0.1", "10.0.0.256"] {
-            try expect(CarbitConnectionCode(text).address == nil, "二维码缺少可用地址")
+    private static func carbitDiscovery() throws {
+        let phone = "192.168.1.20", manual = "192.168.1.8", cached = "192.168.1.9"
+        let first = "192.168.1.11", second = "192.168.1.12", silent = "192.168.1.13"
+        let subnet = [cached, manual, first, second, silent]
+        var tried: [String] = [], browsed = false
+        func select(preferred: String?, last: String?, ready: [String]) throws -> String? {
+            tried = []; browsed = false
+            return try CarbitDiscovery.select(localIP: phone, preferred: preferred, lastConnected: last,
+                subnet: subnet, advertised: {
+                    browsed = true
+                    return [phone, "8.8.8.8", first, second, first]
+                }) { batch, _ in
+                    tried.append(contentsOf: batch)
+                    return batch.first(where: ready.contains)
+                }
         }
+        try expect(try select(preferred: manual, last: cached, ready: [cached, manual]) == manual && !browsed,
+                   "手填或手选的车机应优先")
+        try expect(try select(preferred: manual, last: cached, ready: [cached]) == cached && !browsed,
+                   "上次连通的同网段车机可在首选 IP 失效后接替")
+        try expect(try select(preferred: nil, last: "10.0.0.5", ready: [second]) == second && tried == [first, second],
+                   "空地址启动时应从广播车机中选出可用地址，跳过异网缓存、本机和公网地址")
+        try expect(try select(preferred: manual, last: cached, ready: [silent]) == silent
+                   && tried == [manual, cached, first, second, silent], "未广播服务的车机也应可自动选中")
+        try expect(try select(preferred: phone, last: nil, ready: []) == nil && !tried.contains(phone),
+                   "无可用车机或已存地址变成本机时应安全结束本轮查找")
+        for ip in ["127.0.0.1", "172.32.0.1", "224.0.0.1", "10.0.0.256", "192.168.001.2"] {
+            try expect(!CarbitDiscovery.isLocalAddress(ip), "应排除无效或非私网 IP")
+        }
+        var cancelledProbes = 0
+        do {
+            let _: String? = try CarbitDiscovery.select(localIP: phone, preferred: nil, lastConnected: nil,
+                subnet: subnet, advertised: { throw TailingError.closed }) { _, _ in cancelledProbes += 1; return nil }
+            throw TestError.failed("取消查找后仍继续连接")
+        } catch TailingError.closed {}
+        try expect(cancelledProbes == 0, "已取消的查找不得继续扫描子网")
+        try verifyCarbitAnnouncement()
+        print("PASS: Carbit startup discovery, preferred/cached/advertised/unadvertised receivers, stale addresses, cancellation and PXC acceptance")
         let odd = try outputSize(for: .carbit, reportedWidth: 1281, reportedHeight: 721)
         try expect(odd == InstrumentFrameSize(width: 1280, height: 720), "奇数尺寸向下对齐")
         try rejects("车机无效尺寸") { _ = try outputSize(for: .carbit, reportedWidth: 0, reportedHeight: 720) }
+    }
+
+    private static func verifyCarbitAnnouncement() throws {
+        let host = "127.0.0.1"
+        let server = try TailingSocket.listening(localIP: host, port: 0)
+        defer { server.close() }
+        let port = try server.localPort
+        let responder = DispatchGroup(), failure = Box<Error?>(nil)
+        responder.enter()
+        DispatchQueue.global().async {
+            defer { responder.leave() }
+            do {
+                // A TCP listener with the wrong protocol, a busy unit, then a ready unit.
+                for (command, ready) in [(UInt32(1), true), (0x70000011, false), (0x70000011, true)] {
+                    let client = try server.accept(remoteIP: host)
+                    defer { client.close() }
+                    let request = try TailingProtocol.readControl { try client.readExactly($0, timeout: 2) }
+                    try expect(request.command == 0x70000010, "查找应使用投屏声明")
+                    try client.write(TailingProtocol.control(command, payload: TailingProtocol.json(["status": ready])))
+                }
+            } catch { failure.set(error) }
+        }
+        for ready in [false, false, true] {
+            let selected = try TailingDiscovery.connect(localIP: host, addresses: [host], port: port, timeout: 1,
+                track: { $0 }, check: {}) { _, socket in
+                do { try TailingConnection.requestProjection(on: socket, package: "CarWithin.test"); return true }
+                catch { return false }
+            }
+            selected?.socket.close()
+            try expect((selected != nil) == ready, "只有接受 PXC 投屏的车机才能自动选中")
+        }
+        try expect(responder.wait(timeout: .now() + 3) == .success, "等待模拟车机回应")
+        if let error = failure.get() { throw error }
     }
 
     private static func frames() throws {
@@ -608,5 +663,29 @@ struct TailingTests {
         _ = try TailingProtocol.readControl { try requestSocket.readExactly($0) }
         connection.close() // 不发送启动回复，必须立即中断read而非等3秒超时。
         try expect(done.wait(timeout: .now() + 1) == .success && stopped.get(), "协商中停止需及时退出")
+    }
+
+    private static func cancelledCarbitDiscovery(identity: TailingIdentity) throws {
+        let host = "127.0.0.1"
+        let started = DispatchSemaphore(value: 0), done = DispatchSemaphore(value: 0)
+        let ports = TailingPorts(control: 0, auxiliary: 0, video: 0, announcement: 0)
+        let connection = TailingConnection(localIP: host, targetIP: "", profile: .carbit,
+            phone: TailingPhoneInfo(package: "CarWithin.test", versionCode: 1, model: "iPhone",
+                                    systemVersion: "17", width: 1280, height: 720, rotation: 0),
+            ports: ports, identityProvider: { identity }, carbitBrowse: { check in
+                started.signal()
+                while true { try check(); Thread.sleep(forTimeInterval: 0.01) }
+            }, log: { _ in })
+        defer { connection.close() }
+        let stopped = Box(false)
+        DispatchQueue.global().async {
+            defer { done.signal() }
+            do { try connection.start() }
+            catch TailingError.closed { stopped.set(true) }
+            catch {}
+        }
+        try expect(started.wait(timeout: .now() + 2) == .success, "车机 IP 留空也应能进入亿连查找")
+        connection.close()
+        try expect(done.wait(timeout: .now() + 1) == .success && stopped.get(), "停止时应取消车机查找")
     }
 }

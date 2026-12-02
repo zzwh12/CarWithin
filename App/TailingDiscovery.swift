@@ -76,6 +76,11 @@ enum TailingDiscovery {
         return nil
     }
 
+    static func candidates(localIP: String, previousIP: String?) -> [String] {
+        guard let mask = netmask(localIP: localIP) else { return [] }
+        return candidates(localIP: localIP, netmask: mask, previousIP: previousIP)
+    }
+
     static func connect(localIP: String, port: UInt16,
                         track: @escaping (TailingSocket) throws -> TailingSocket,
                         check: @escaping () throws -> Void) throws -> (address: String, socket: TailingSocket) {
@@ -84,12 +89,24 @@ enum TailingDiscovery {
         }
         let addresses = candidates(localIP: localIP, netmask: mask,
                                    previousIP: UserDefaults.standard.string(forKey: savedAddressKey))
+        if let result = try connect(localIP: localIP, addresses: addresses, port: port, timeout: 0.4,
+                                    track: track, check: check, accept: { _, _ in true }) {
+            return result
+        }
+        throw TailingError.timeout("自动查找未发现仪表，请确认已连接仪表 Wi-Fi 并开启 MotoPlay 投屏，或关闭自动查找后填写仪表 IP")
+    }
+
+    static func connect(localIP: String, addresses: [String], port: UInt16, timeout: TimeInterval,
+                        track: @escaping (TailingSocket) throws -> TailingSocket,
+                        check: @escaping () throws -> Void,
+                        accept: (String, TailingSocket) throws -> Bool) throws -> (address: String, socket: TailingSocket)? {
         // Unicast TCP avoids relying on a multicast entitlement for discovery.
         for start in stride(from: 0, to: addresses.count, by: 16) {
             try check()
             let results = Connections()
             let group = DispatchGroup()
-            for address in addresses[start..<min(start + 16, addresses.count)] {
+            let batch = addresses[start..<min(start + 16, addresses.count)]
+            for address in batch {
                 group.enter()
                 DispatchQueue.global(qos: .userInitiated).async {
                     defer { group.leave() }
@@ -98,7 +115,7 @@ enum TailingDiscovery {
                         try check()
                         let next = try track(TailingSocket.create())
                         socket = next
-                        try next.connect(localIP: localIP, remoteIP: address, port: port, timeout: 0.4)
+                        try next.connect(localIP: localIP, remoteIP: address, port: port, timeout: timeout)
                         try check()
                         results.add(address: address, socket: next)
                     } catch { socket?.close() }
@@ -106,16 +123,17 @@ enum TailingDiscovery {
             }
             group.wait()
             let connected = results.take()
-            do { try check() }
-            catch { connected.forEach { $0.socket.close() }; throw error }
-            for address in addresses[start..<min(start + 16, addresses.count)] {
-                if let selected = connected.first(where: { $0.address == address }) {
-                    connected.filter { $0.address != address }.forEach { $0.socket.close() }
+            var kept: TailingSocket?
+            defer { connected.filter { $0.socket !== kept }.forEach { $0.socket.close() } }
+            for address in batch {
+                try check()
+                if let selected = connected.first(where: { $0.address == address }), try accept(address, selected.socket) {
+                    kept = selected.socket
                     return selected
                 }
             }
         }
-        throw TailingError.timeout("自动查找未发现仪表，请确认已连接仪表 Wi-Fi 并开启 MotoPlay 投屏，或关闭自动查找后填写仪表 IP")
+        return nil
     }
 
     private final class Connections: @unchecked Sendable {

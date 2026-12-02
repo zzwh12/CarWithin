@@ -7,9 +7,6 @@ import CoreLocation
 import PhotosUI
 import ImageIO
 import UniformTypeIdentifiers
-#if !targetEnvironment(macCatalyst)
-import VisionKit
-#endif
 import Security
 
 final class ReceiverViewController: UIViewController, CLLocationManagerDelegate {
@@ -149,6 +146,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
     private let carbitCardStatus = UILabel()
     private let carbitStatus = StatusLabel()
     private let carbitAddressField = UITextField()
+    private static let carbitInstructions = CWL("在车机打开亿连，让 iPhone 和车机连入同一 Wi-Fi。启动 CarPlay 时会自动查找并连接车机。也可在连接设置中选择车机或填写 IP。")
     private func updateCarbitStatus(_ text: String) {
         carbitStatus.text = text
         carbitCardStatus.text = text
@@ -433,7 +431,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         carLifeCard.addArrangedSubview(carLifeSettings)
         stack.addArrangedSubview(carLifeCard)
         configureConnectionCard(carbitCard, title: CWL("亿连直连"), symbol: "car.fill", color: .systemIndigo,
-            instructions: CWL("打开车机上的亿连，让 iPhone 和车机连入同一 Wi-Fi。在连接设置中扫码或选择车机，然后启动本机 CarPlay。"),
+            instructions: Self.carbitInstructions,
             status: carbitCardStatus)
         let carbitSettings = UIButton(type: .system)
         carbitSettings.configuration = .tinted()
@@ -1048,7 +1046,8 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         config.browserAudio = soundOutput == .browser && config.videoOutputPort != nil && outputMode == .browser
         if outputMode == .airPlay, config.videoOutputPort != nil { config.airPlayStreamID = UUID() }
         if outputMode == .carbit {
-            config.carbitAddress = carbitAddress
+            config.carbitEnabled = true
+            config.carbitAddress = carbitAddress.isEmpty ? nil : carbitAddress
             config.carbitFrameRate = selectedCarbitFrameRate
             let screen = view.window?.screen ?? UIScreen.main
             let orientation = view.window?.windowScene?.interfaceOrientation
@@ -1371,8 +1370,9 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
 
     @objc private func toggleReceiver() {
         if running || waitingForNetwork { stop(); return }
-        if modeControl.selectedSegmentIndex != 2, outputMode == .carbit, !CarbitConnectionCode.isLocalAddress(carbitAddress) {
-            updateCarbitStatus(CWL("请先扫码、查找车机或填写车机的局域网 IPv4 地址。"))
+        if modeControl.selectedSegmentIndex != 2, outputMode == .carbit,
+           !carbitAddress.isEmpty, !CarbitDiscovery.isLocalAddress(carbitAddress) {
+            updateCarbitStatus(CWL("请输入有效的车机局域网 IPv4 地址，或留空自动查找。"))
             revealSettings(output: true)
             return
         }
@@ -1473,7 +1473,10 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         }
         guard let identity else { return }
         let addresses = ReceiverConfiguration.localIPv4Addresses()
-        if !addresses.contains(ipField.text ?? "") { ipField.text = browserAddress ?? addresses.first }
+        if outputMode == .carbit {
+            guard let wifi = ReceiverConfiguration.wifiIPv4Address() else { waitForLocalNetwork(); return }
+            ipField.text = wifi
+        } else if !addresses.contains(ipField.text ?? "") { ipField.text = browserAddress ?? addresses.first }
         var config = ReceiverConfiguration(name: nameField.text ?? "CarWithin", address: ipField.text ?? "",
             ssid: ssidField.text ?? "", password: password, wifiChannel: channel, audioEnabled: soundOutput != .phone,
             videoOutputPort: outputPort, secureVideoOutputPort: httpsPort,
@@ -2058,7 +2061,7 @@ extension ReceiverViewController {
                     .guide("AirPlay", icon: ("airplayvideo", .systemBlue),
                            CWL("在主界面的 AirPlay 连接卡选择设备。画面有缓冲，触控在 iPhone 上操作，声音沿用 iPhone 或车机蓝牙。")),
                     .guide(CWL("亿连直连"), icon: ("car.fill", .systemIndigo),
-                           CWL("打开车机上的亿连，让 iPhone 和车机连入同一 Wi-Fi。在连接设置中扫码或选择车机，然后启动本机 CarPlay。"))
+                           Self.carbitInstructions)
                 ]),
                 SettingsSection(CWL("3. 常见问题"), [
                     .guide(CWL("卡在正在连接"), icon: ("arrow.clockwise", .systemOrange),
@@ -2625,12 +2628,12 @@ extension ReceiverViewController {
     private func carbitOutputSections() -> [SettingsSection] {
         var rows: [SettingsRow] = []
         if !running && !waitingForNetwork {
-            #if !targetEnvironment(macCatalyst)
-            rows.append(.action(CWL("扫描车机二维码"), icon: ("qrcode.viewfinder", .systemIndigo)) { [weak self] in self?.scanCarbitCode() })
-            #endif
             rows.append(.page(CWL("查找局域网车机"), icon: ("wifi", .systemBlue)) { [unowned self] in self.carbitDiscoveryPage() })
         }
-        rows.append(.field(CWL("车机 IP"), carbitAddressField, placeholder: CWL("车机的局域网 IPv4")))
+        rows.append(.field(CWL("车机 IP"), carbitAddressField, placeholder: CWL("留空自动发现")))
+        if let previous = UserDefaults.standard.string(forKey: CarbitDiscovery.lastConnectedKey) {
+            rows.append(.info(CWL("上次连接的车机 IP"), previous))
+        }
         if running {
             rows.append(.action(CWL("发送 5 秒测试色条"), icon: ("tv", .systemBlue)) { [weak self] in
                 self?.receiver.requestCarbitTestPicture()
@@ -2641,7 +2644,7 @@ extension ReceiverViewController {
     }
 
     private func carbitDiscoveryPage() -> SettingsPageController {
-        let browser = TDSCarKitReceiverBrowser(serviceType: CarbitConnectionCode.serviceType)
+        let browser = TDSCarKitReceiverBrowser(serviceType: CarbitDiscovery.serviceType)
         var targets: [TDSCarKitReceiverBrowser.Target] = []
         var help = CWL("正在此 Wi-Fi 查找亿连服务。若车机未广播服务，可返回填写车机 IP。")
         let controller = page(CWL("选择亿连车机")) { [unowned self] in
@@ -2675,7 +2678,7 @@ extension ReceiverViewController {
     }
 
     private func prepareExternalOutput(configuration: ReceiverConfiguration) {
-        let previewFrames = configuration.carbitAddress != nil
+        let previewFrames = configuration.carbitEnabled
         videoSurface.usePreviewFrames(previewFrames)
         receiver.setLocalVideoEnabled(true)
         if configuration.carLifeEnabled {
@@ -3046,58 +3049,6 @@ extension ReceiverViewController {
     }
 
 }
-
-#if !targetEnvironment(macCatalyst)
-extension ReceiverViewController: DataScannerViewControllerDelegate {
-    private func scanCarbitCode() {
-        guard DataScannerViewController.isSupported else {
-            alert(CWL("当前 iPhone 无法使用实时扫码"), CWL("请使用「查找局域网车机」，或手动输入车机 IP。"))
-            return
-        }
-        Task { [weak self] in
-            let granted = await AVCaptureDevice.requestAccess(for: .video)
-            guard let self, !running, !waitingForNetwork, let navigation = settingsNavigation,
-                  navigation.presentedViewController == nil else { return }
-            guard granted, DataScannerViewController.isAvailable else {
-                alert(CWL("相机不可用"), CWL("请允许相机权限，或使用「查找局域网车机」。"))
-                return
-            }
-            let scanner = DataScannerViewController(recognizedDataTypes: [.barcode(symbologies: [.qr])],
-                                                   recognizesMultipleItems: false, isHighlightingEnabled: true)
-            scanner.delegate = self
-            scanner.title = CWL("点按车机二维码")
-            scanner.navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .cancel, primaryAction: UIAction { [weak scanner] _ in
-                scanner?.stopScanning()
-                scanner?.dismiss(animated: true)
-            })
-            navigation.present(UINavigationController(rootViewController: scanner), animated: true) {
-                do { try scanner.startScanning() }
-                catch {
-                    scanner.dismiss(animated: true) { self.alert(CWL("无法开始扫码"), CWL("请查找局域网车机或手动输入 IP。")) }
-                }
-            }
-        }
-    }
-
-    func dataScanner(_ dataScanner: DataScannerViewController, didTapOn item: RecognizedItem) {
-        guard case .barcode(let barcode) = item, let text = barcode.payloadStringValue else { return }
-        dataScanner.stopScanning()
-        let code = CarbitConnectionCode(text)
-        dataScanner.dismiss(animated: true) { [weak self] in
-            guard let self, self.outputMode == .carbit, !self.running, !self.waitingForNetwork else { return }
-            // A new QR code must never silently reuse the previous vehicle's address.
-            self.carbitAddressField.text = code.address
-            self.saveHeadUnitOutput()
-            let network = code.ssid.map { CWL("请先加入 Wi-Fi「{1}」。", [$0]) } ?? ""
-            if let ip = code.address {
-                self.updateCarbitStatus(CWL("{1}已读取车机地址 {2}，可启动 CarPlay。", [network, ip]))
-            } else {
-                self.updateCarbitStatus(CWL("{1}二维码中未找到局域网地址。请在同一 Wi-Fi 下查找车机，或填写车机 IP。", [network]))
-            }
-        }
-    }
-}
-#endif
 
 extension ReceiverViewController: UIDocumentPickerDelegate {
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {

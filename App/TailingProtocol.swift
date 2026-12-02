@@ -147,12 +147,13 @@ enum TailingError: LocalizedError {
     case timeout(String)
     case closed
     case receiverUnavailable
+    case carbitNotFound
     case system(String, Int32)
     case channel(String, Error)
 
     var allowsReconnect: Bool {
         switch self {
-        case .closed, .timeout, .system, .receiverUnavailable: return true
+        case .closed, .timeout, .system, .receiverUnavailable, .carbitNotFound: return true
         case .channel(_, let cause): return (cause as? TailingError)?.allowsReconnect == true
         case .protocolFailure: return false
         }
@@ -164,6 +165,7 @@ enum TailingError: LocalizedError {
         case .timeout(let text): return CWL("PXC 等待超时：{1}", [text])
         case .closed: return CWL("PXC 会话已关闭")
         case .receiverUnavailable: return CWL("目标设备未接受 iOS 投屏请求")
+        case .carbitNotFound: return CWL("未找到可连接的亿连车机，将自动重试。请确认车机投屏已打开，或停止后到连接设置查找车机或填写 IP。")
         case .channel(let name, let error): return "\(name)：\(error.localizedDescription)"
         case .system(let text, let code): return "\(text)失败（\(code)）"
         }

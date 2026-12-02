@@ -90,7 +90,8 @@ final class TDSCarKitReceiverBrowser: NSObject, NetServiceBrowserDelegate, NetSe
             var buffer = [CChar](repeating: 0, count: Int(INET_ADDRSTRLEN))
             guard inet_ntop(AF_INET, &address.sin_addr, &buffer, socklen_t(buffer.count)) != nil else { continue }
             let ip = String(cString: buffer)
-            if serviceType == CarbitConnectionCode.serviceType, !CarbitConnectionCode.isLocalAddress(ip) { continue }
+            if serviceType == CarbitDiscovery.serviceType,
+               !CarbitDiscovery.isLocalAddress(ip) || ReceiverConfiguration.localIPv4Addresses().contains(ip) { continue }
             let target = Target(name: sender.name, address: ip, port: port, deviceID: deviceID ?? ip)
             resolved[ObjectIdentifier(sender)] = target
             onLog?(CWL("发现接收端 {1}，地址 {2}:{3}", [String(describing: target.name), String(describing: target.address), String(describing: target.port)]))
@@ -100,6 +101,25 @@ final class TDSCarKitReceiverBrowser: NSObject, NetServiceBrowserDelegate, NetSe
     private func publish() {
         var unique: [String: Target] = [:]
         resolved.values.forEach { unique[$0.deviceID.uppercased()] = $0 }
-        onTargets?(unique.values.sorted { $0.name < $1.name })
+        onTargets?(unique.values.sorted { ($0.name, $0.address) < ($1.name, $1.address) })
+    }
+
+    /// Called on the projection worker. Drive DNS-SD on this run loop so Stop can
+    /// interrupt the browse and an unadvertised unit can fall through to the Wi-Fi scan.
+    static func carbitAddresses(check: () throws -> Void) throws -> [String] {
+        let browser = TDSCarKitReceiverBrowser(serviceType: CarbitDiscovery.serviceType)
+        var targets: [Target] = []
+        var failed = false
+        browser.onTargets = { targets = $0 }
+        browser.onDiscoveryFailure = { failed = true }
+        browser.start()
+        defer { browser.stop() }
+        let deadline = ProcessInfo.processInfo.systemUptime + 1.5
+        while !failed && targets.isEmpty && ProcessInfo.processInfo.systemUptime < deadline {
+            try check()
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
+        }
+        try check()
+        return targets.map(\.address)
     }
 }

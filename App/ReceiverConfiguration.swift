@@ -26,6 +26,8 @@ struct ReceiverConfiguration {
     var carLifeEnabled = false
     /// Head unit IPv4 for CarLife discovery; nil sweeps the local network.
     var carLifeAddress: String?
+    var carbitEnabled = false
+    /// Optional preferred address. CarbitLink can discover a new address on each start.
     var carbitAddress: String?
     /// CarbitLink encode/refresh target. 30 FPS is the validated default; 60 FPS is experimental.
     var carbitFrameRate: ZeehoFrameRate = .fps30
@@ -145,8 +147,8 @@ struct ReceiverConfiguration {
                 throw ConfigurationError(CWL("CarLife 车机 IP 地址无效，请填写 IPv4 地址或留空。"))
             }
         }
-        if let carbitAddress, !CarbitConnectionCode.isLocalAddress(carbitAddress) || carbitAddress == address {
-            throw ConfigurationError(CWL("请在亿连输出设置中选择车机或填写它的局域网 IPv4 地址。"))
+        if let carbitAddress, !CarbitDiscovery.isLocalAddress(carbitAddress) {
+            throw ConfigurationError(CWL("请输入有效的车机局域网 IPv4 地址，或留空自动查找。"))
         }
         guard requiresWiFiCredentials else { return }
         guard !ssid.isEmpty, ssid.utf8.count <= 32 else {

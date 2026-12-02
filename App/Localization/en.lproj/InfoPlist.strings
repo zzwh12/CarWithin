@@ -5,4 +5,3 @@
 
 
 "NSPhotoLibraryAddUsageDescription" = "Add a payment QR code to Photos only when you choose to save it. The app does not read your photo library.";
-"NSCameraUsageDescription" = "CarWithin uses the camera to read the CarbitLink connection QR code on your head unit.";

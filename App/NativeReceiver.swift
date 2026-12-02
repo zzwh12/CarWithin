@@ -97,15 +97,15 @@ final class NativeReceiver {
                 DispatchQueue.main.async { self?.onBrowserDisplay?(display, viewerID) }
             }
             self.videoOutput.onStruggling = { [weak self] peer, reason in DispatchQueue.main.async { self?.onBrowserStruggling?(peer, reason) } }
-            if let target = configuration.carbitAddress {
+            if configuration.carbitEnabled {
                 let phone = configuration.carbitPhoneInfo ?? TailingPhoneInfo(package: Bundle.main.bundleIdentifier ?? "CarWithin",
                     versionCode: Int(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "0") ?? 0,
                     model: "iPhone", systemVersion: ProcessInfo.processInfo.operatingSystemVersionString,
                     width: configuration.width, height: configuration.height, rotation: 1)
                 let run = self.generation
                 let sourceSize = InstrumentFrameSize(width: configuration.width, height: configuration.height)
-                let connection = TailingConnection(localIP: configuration.address, targetIP: target,
-                    profile: .carbit, phone: phone, sourceSize: sourceSize,
+                let connection = TailingConnection(localIP: configuration.address, targetIP: configuration.carbitAddress ?? "",
+                    profile: .carbit, phone: phone, sourceSize: sourceSize, carbitBrowse: TDSCarKitReceiverBrowser.carbitAddresses,
                     onCarbitTouches: { [weak self] id, points in
                         self?.touches(source: "carbit-\(id)", points, generation: run)
                     }, log: { [weak self] in self?.log($0) })
@@ -416,11 +416,11 @@ final class NativeReceiver {
                     if configuration.videoOutputPort != nil {
                         self.videoOutput.append(data, codec: codec)
                     }
-                    if configuration.carbitAddress != nil {
+                    if configuration.carbitEnabled {
                         self.pxcVideoOutput.append(data, codec: codec, keyframe: keyframe)
                     }
                     if configuration.carLifeEnabled { self.carLife.append(units, codec: codec, keyframe: keyframe) }
-                    guard configuration.carbitAddress == nil, self.localVideoEnabled else { return }
+                    guard !configuration.carbitEnabled, self.localVideoEnabled else { return }
                     if self.localSkipping {
                         guard keyframe, self.localInFlight < self.maximumLocalInFlight / 2 else { return }
                         self.localSkipping = false

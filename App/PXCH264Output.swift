@@ -160,7 +160,7 @@ final class PXCH264Output {
             var reconnecting = false
             while active {
                 do {
-                    let size = try current.start()
+                    let size = try current.start(onCarbitStatus: report)
                     guard active else { break }
                     if reconnecting {
                         onLog(CWL("亿连已重新建立投屏连接"))
@@ -177,7 +177,8 @@ final class PXCH264Output {
                         report(CWL("{1}连接失败：{2}", [profile.name, error.localizedDescription]))
                         break
                     }
-                    report(CWL("等待车机上的亿连，正在自动重连…"))
+                    if case TailingError.carbitNotFound = error { report(error.localizedDescription) }
+                    else { report(CWL("等待车机上的亿连，正在自动重连…")) }
                     onLog(CWL("亿连连接中断（{1}），{2} 秒后重试", [error.localizedDescription, String(retryDelay)]))
                 }
                 // Keep decoding the local CarPlay source and preview. Release every old listener

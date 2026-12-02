@@ -5,4 +5,3 @@
 
 
 "NSPhotoLibraryAddUsageDescription" = "仅在你选择保存收款码时，将图片添加到相册，不读取相册内容。";
-"NSCameraUsageDescription" = "CarWithin 使用相机在本机读取亿连车机的连接二维码。";

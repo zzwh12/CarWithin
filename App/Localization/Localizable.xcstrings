@@ -18043,40 +18043,6 @@
         }
       }
     },
-    "打开车机上的亿连，让 iPhone 和车机连入同一 Wi-Fi。在连接设置中扫码或选择车机，然后启动本机 CarPlay。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Open CarbitLink on the head unit and connect the iPhone to the same Wi-Fi. In Connection Settings, scan the code or select the head unit, then start local CarPlay."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "打开车机上的亿连，让 iPhone 和车机连入同一 Wi-Fi。在连接设置中扫码或选择车机，然后启动本机 CarPlay。"
-          }
-        }
-      }
-    },
-    "扫描车机二维码": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Scan Head Unit QR Code"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "扫描车机二维码"
-          }
-        }
-      }
-    },
     "查找局域网车机": {
       "extractionState": "manual",
       "localizations": {
@@ -18107,40 +18073,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "车机 IP"
-          }
-        }
-      }
-    },
-    "车机的局域网 IPv4": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Head unit’s local IPv4 address"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "车机的局域网 IPv4"
-          }
-        }
-      }
-    },
-    "请先扫码、查找车机或填写车机的局域网 IPv4 地址。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Scan the code, find the head unit, or enter its local IPv4 address first."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "请先扫码、查找车机或填写车机的局域网 IPv4 地址。"
           }
         }
       }
@@ -18213,125 +18145,6 @@
         }
       }
     },
-    "当前 iPhone 无法使用实时扫码": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Live QR scanning is unavailable on this iPhone"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "当前 iPhone 无法使用实时扫码"
-          }
-        }
-      }
-    },
-    "请使用「查找局域网车机」，或手动输入车机 IP。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Use Find Head Units on Wi-Fi or enter the head unit’s IP address."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "请使用「查找局域网车机」，或手动输入车机 IP。"
-          }
-        }
-      }
-    },
-    "相机不可用": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Camera Unavailable"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "相机不可用"
-          }
-        }
-      }
-    },
-    "请允许相机权限，或使用「查找局域网车机」。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Allow camera access or use Find Head Units on Wi-Fi."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "请允许相机权限，或使用「查找局域网车机」。"
-          }
-        }
-      }
-    },
-    "点按车机二维码": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tap the Head Unit QR Code"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "点按车机二维码"
-          }
-        }
-      }
-    },
-    "无法开始扫码": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Could Not Start QR Scanner"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "无法开始扫码"
-          }
-        }
-      }
-    },
-    "请查找局域网车机或手动输入 IP。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Find the head unit on Wi-Fi or enter its IP address."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "请查找局域网车机或手动输入 IP。"
-          }
-        }
-      }
-    },
     "已选择 {1}，启动 CarPlay 后连接。": {
       "extractionState": "manual",
       "localizations": {
@@ -18345,57 +18158,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "已选择 {1}，启动 CarPlay 后连接。"
-          }
-        }
-      }
-    },
-    "请先加入 Wi-Fi「{1}」。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "First join the “{1}” Wi-Fi network. "
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "请先加入 Wi-Fi「{1}」。"
-          }
-        }
-      }
-    },
-    "{1}已读取车机地址 {2}，可启动 CarPlay。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "{1}Head unit address: {2}. You can start CarPlay."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "{1}已读取车机地址 {2}，可启动 CarPlay。"
-          }
-        }
-      }
-    },
-    "{1}二维码中未找到局域网地址。请在同一 Wi-Fi 下查找车机，或填写车机 IP。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "{1}The QR code contains no local address. Find the head unit on the same Wi-Fi or enter its IP address."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "{1}二维码中未找到局域网地址。请在同一 Wi-Fi 下查找车机，或填写车机 IP。"
           }
         }
       }
@@ -18498,23 +18260,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "60 FPS"
-          }
-        }
-      }
-    },
-    "请在亿连输出设置中选择车机或填写它的局域网 IPv4 地址。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choose a head unit in CarbitLink settings or enter its local IPv4 address."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "请在亿连输出设置中选择车机或填写它的局域网 IPv4 地址。"
           }
         }
       }
@@ -19433,6 +19178,108 @@
           "stringUnit": {
             "state": "translated",
             "value": "亿连车机重新打开了视频通道"
+          }
+        }
+      }
+    },
+    "在车机打开亿连，让 iPhone 和车机连入同一 Wi-Fi。启动 CarPlay 时会自动查找并连接车机。也可在连接设置中选择车机或填写 IP。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open CarbitLink on the head unit and join the same Wi-Fi on iPhone. Starting CarPlay finds and connects to the head unit automatically. You can also choose a head unit or enter its IP in Connection Settings."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在车机打开亿连，让 iPhone 和车机连入同一 Wi-Fi。启动 CarPlay 时会自动查找并连接车机。也可在连接设置中选择车机或填写 IP。"
+          }
+        }
+      }
+    },
+    "请输入有效的车机局域网 IPv4 地址，或留空自动查找。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a valid private IPv4 address for the head unit, or leave it blank for automatic discovery."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请输入有效的车机局域网 IPv4 地址，或留空自动查找。"
+          }
+        }
+      }
+    },
+    "正在当前 Wi-Fi 查找亿连车机…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Looking for a CarbitLink head unit on this Wi-Fi network…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在当前 Wi-Fi 查找亿连车机…"
+          }
+        }
+      }
+    },
+    "已选择亿连车机 {1}，正在建立投屏连接…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selected CarbitLink head unit {1}. Connecting…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已选择亿连车机 {1}，正在建立投屏连接…"
+          }
+        }
+      }
+    },
+    "上次连接的车机 IP": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last connected head unit IP"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上次连接的车机 IP"
+          }
+        }
+      }
+    },
+    "未找到可连接的亿连车机，将自动重试。请确认车机投屏已打开，或停止后到连接设置查找车机或填写 IP。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No CarbitLink head unit is ready. Retrying automatically. Open projection on the head unit, or stop and use Connection Settings to find a head unit or enter its IP."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未找到可连接的亿连车机，将自动重试。请确认车机投屏已打开，或停止后到连接设置查找车机或填写 IP。"
           }
         }
       }
