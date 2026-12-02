@@ -148,14 +148,24 @@ enum TailingError: LocalizedError {
     case closed
     case receiverUnavailable
     case carbitNotFound
+    case carbitWiFiUnavailable
     case system(String, Int32)
     case channel(String, Error)
 
     var allowsReconnect: Bool {
         switch self {
-        case .closed, .timeout, .system, .receiverUnavailable, .carbitNotFound: return true
+        case .closed, .timeout, .system, .receiverUnavailable, .carbitNotFound, .carbitWiFiUnavailable: return true
         case .channel(_, let cause): return (cause as? TailingError)?.allowsReconnect == true
         case .protocolFailure: return false
+        }
+    }
+
+    var needsWiFiAddress: Bool {
+        switch self {
+        case .carbitWiFiUnavailable: return true
+        case .system(_, let code): return code == POSIXErrorCode.EADDRNOTAVAIL.rawValue
+        case .channel(_, let cause): return (cause as? TailingError)?.needsWiFiAddress == true
+        default: return false
         }
     }
 
@@ -166,6 +176,7 @@ enum TailingError: LocalizedError {
         case .closed: return CWL("PXC 会话已关闭")
         case .receiverUnavailable: return CWL("目标设备未接受 iOS 投屏请求")
         case .carbitNotFound: return CWL("未找到可连接的亿连车机，将自动重试。请确认车机投屏已打开，或停止后到连接设置查找车机或填写 IP。")
+        case .carbitWiFiUnavailable: return CWL("正在等待 iPhone 的 Wi-Fi 地址以重连亿连…")
         case .channel(let name, let error): return "\(name)：\(error.localizedDescription)"
         case .system(let text, let code): return "\(text)失败（\(code)）"
         }

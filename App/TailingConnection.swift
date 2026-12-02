@@ -77,7 +77,8 @@ extension TailingDisplayProfile {
 
 /// 台铃、极核和亿连共用的 PXC 投屏会话。
 final class TailingConnection: @unchecked Sendable {
-    private let localIP: String
+    private var localIP: String
+    private let preferredIP: String
     private var targetIP: String
     let profile: TailingDisplayProfile
     private let phone: TailingPhoneInfo
@@ -85,6 +86,7 @@ final class TailingConnection: @unchecked Sendable {
     private let identityProvider: () throws -> TailingIdentity
     private let sourceSize: InstrumentFrameSize?
     private let carbitBrowse: CarbitDiscovery.Browse?
+    private let carbitWiFiAddress: (() -> String?)?
     private let onCarbitTouches: ((UUID, [TouchPoint]) -> Void)?
     let log: (String) -> Void
     private let condition = NSCondition()
@@ -98,6 +100,7 @@ final class TailingConnection: @unchecked Sendable {
     private var signedHUID: Data?
     private var video: TailingSocket?
     private var reverseControl: TailingSocket?
+    private var lastCarbitControlAt: TimeInterval = 0
     private var lastSentFormat: TailingVideoFormat?
     private var mediaStarted = false
     private var media: (size: InstrumentFrameSize, format: TailingVideoFormat)?
@@ -106,15 +109,26 @@ final class TailingConnection: @unchecked Sendable {
     init(localIP: String, targetIP: String, profile: TailingDisplayProfile, phone: TailingPhoneInfo,
          ports: TailingPorts = .ios, identityProvider: @escaping () throws -> TailingIdentity = TailingIdentity.load,
          sourceSize: InstrumentFrameSize? = nil, carbitBrowse: CarbitDiscovery.Browse? = nil,
+         carbitWiFiAddress: (() -> String?)? = nil,
          onCarbitTouches: ((UUID, [TouchPoint]) -> Void)? = nil,
          log: @escaping (String) -> Void) {
-        self.localIP = localIP; self.targetIP = targetIP; self.profile = profile; self.phone = phone
+        self.localIP = localIP; self.preferredIP = targetIP; self.targetIP = targetIP; self.profile = profile; self.phone = phone
         self.ports = ports; self.identityProvider = identityProvider; self.log = log
-        self.sourceSize = sourceSize; self.carbitBrowse = carbitBrowse; self.onCarbitTouches = onCarbitTouches
+        self.sourceSize = sourceSize; self.carbitBrowse = carbitBrowse; self.carbitWiFiAddress = carbitWiFiAddress
+        self.onCarbitTouches = onCarbitTouches
     }
 
     @discardableResult
-    func start(onCarbitStatus: (String) -> Void = { _ in }) throws -> InstrumentFrameSize {
+    func start(carbitRecovery: CarbitDiscovery.Recovery? = nil,
+               onCarbitStatus: (String) -> Void = { _ in }) throws -> InstrumentFrameSize {
+        try checkHealth()
+        if let carbitWiFiAddress {
+            guard let address = carbitWiFiAddress() else { throw TailingError.carbitWiFiUnavailable }
+            if address != localIP {
+                log(CWL("iPhone 的 Wi-Fi 地址已从 {1} 变为 {2}，亿连将使用新地址。", [localIP, address]))
+                localIP = address
+            }
+        }
         let loaded = try identityProvider()
         condition.lock(); identity = loaded; condition.unlock()
         var discoveredSocket: TailingSocket?
@@ -136,8 +150,13 @@ final class TailingConnection: @unchecked Sendable {
         }
         let announcement: TailingSocket
         if let carbitBrowse {
-            onCarbitStatus(CWL("正在当前 Wi-Fi 查找亿连车机…"))
-            let selected = try discoverCarbit(browse: carbitBrowse)
+            let mode = carbitRecovery?.attempt(from: localIP, at: ProcessInfo.processInfo.systemUptime) ?? .startup
+            if case .direct(let peer) = mode {
+                onCarbitStatus(CWL("正在直连上次的亿连车机 {1}…", [peer]))
+            } else {
+                onCarbitStatus(CWL("正在当前 Wi-Fi 查找亿连车机…"))
+            }
+            let selected = try discoverCarbit(browse: carbitBrowse, mode: mode)
             targetIP = selected.address
             announcement = selected.socket
             let message = CWL("已选择亿连车机 {1}，正在建立投屏连接…", [targetIP])
@@ -165,38 +184,50 @@ final class TailingConnection: @unchecked Sendable {
         condition.lock()
         defer { condition.unlock() }
         while !closed && failure == nil && (signedHUID == nil || video == nil || !mediaStarted || (profile.usesH264 && reverseControl == nil)) {
-            if !condition.wait(until: deadline) { throw TailingError.timeout(CWL("媒体会话未就绪，请在目标设备重新打开投屏页面")) }
+            let wake = carbitWiFiAddress == nil ? deadline : min(deadline, Date(timeIntervalSinceNow: 1))
+            if !condition.wait(until: wake) {
+                try checkCarbitWiFi()
+                if Date() >= deadline { throw TailingError.timeout(CWL("媒体会话未就绪，请在目标设备重新打开投屏页面")) }
+            }
         }
         try checkLocked()
+        try checkCarbitWiFi()
         guard let media else { throw TailingError.protocolFailure("仪表启动了视频但未协商画面尺寸") }
         if isZeeho {
             UserDefaults.standard.set(targetIP, forKey: TailingDiscovery.savedAddressKey)
             log("极核仪表连接地址 \(targetIP)，PXC 握手及媒体协商通过")
         }
         if carbitBrowse != nil { UserDefaults.standard.set(targetIP, forKey: CarbitDiscovery.lastConnectedKey) }
+        if profile == .carbit { carbitRecovery?.connected(to: targetIP, from: localIP) }
         log("\(profile.name) 媒体协商完成，等待仪表逐帧请求")
         return media.size
     }
 
-    private func discoverCarbit(browse: CarbitDiscovery.Browse) throws -> (address: String, socket: TailingSocket) {
+    private func discoverCarbit(browse: CarbitDiscovery.Browse, mode: CarbitDiscovery.Attempt) throws -> (address: String, socket: TailingSocket) {
         let cached = UserDefaults.standard.string(forKey: CarbitDiscovery.lastConnectedKey)
-        let subnet = TailingDiscovery.candidates(localIP: localIP, previousIP: cached)
+        let retryPeer: String?
+        if case .rediscover(let peer) = mode { retryPeer = peer } else { retryPeer = nil }
+        let directOnly: Bool
+        if case .direct = mode { directOnly = true } else { directOnly = false }
         let deadline = ProcessInfo.processInfo.systemUptime + 18
         var sawBusyReceiver = false
         func check() throws {
             try checkHealth()
             guard ProcessInfo.processInfo.systemUptime < deadline else { throw TailingError.carbitNotFound }
         }
-        let selected = try CarbitDiscovery.select(localIP: localIP, preferred: targetIP, lastConnected: cached,
-            subnet: subnet, advertised: { try browse(check) }) { addresses, timeout in
-            try TailingDiscovery.connect(localIP: localIP, addresses: addresses, port: ports.announcement, timeout: timeout,
+        let selected = try CarbitDiscovery.select(localIP: localIP, preferred: preferredIP, lastConnected: cached,
+            subnet: { TailingDiscovery.candidates(localIP: localIP, previousIP: cached) }, mode: mode,
+            advertised: { try browse(check) }) { addresses, timeout in
+            try checkCarbitWiFi()
+            return try TailingDiscovery.connect(localIP: localIP, addresses: addresses, port: ports.announcement,
+                timeout: timeout, retryPeer: retryPeer,
                 track: { [self] in try tracked($0) }, check: check) { address, socket in
                 do {
-                    try Self.requestProjection(on: socket, package: phone.package)
+                    try Self.requestProjection(on: socket, package: phone.package, timeout: directOnly ? 1.25 : nil)
                     return true
                 } catch TailingError.receiverUnavailable {
                     // A chosen unit can reject a retry while its projection page is in the background.
-                    if address == targetIP { throw TailingError.receiverUnavailable }
+                    if directOnly || address == preferredIP || address == retryPeer { throw TailingError.receiverUnavailable }
                     sawBusyReceiver = true
                     return false
                 } catch {
@@ -205,15 +236,22 @@ final class TailingConnection: @unchecked Sendable {
                 }
             }
         }
-        guard let selected else { throw sawBusyReceiver ? TailingError.receiverUnavailable : TailingError.carbitNotFound }
+        guard let selected else {
+            if case .direct(let peer) = mode { throw TailingError.timeout(CWL("等待上次连接的亿连车机 {1}", [peer])) }
+            throw sawBusyReceiver ? TailingError.receiverUnavailable : TailingError.carbitNotFound
+        }
         return selected
     }
 
-    static func requestProjection(on socket: TailingSocket, package: String) throws {
+    static func requestProjection(on socket: TailingSocket, package: String, timeout: TimeInterval? = nil) throws {
         try socket.write(TailingProtocol.control(0x70000010, payload: TailingProtocol.json([
             "phoneType": "iOS", "packageName": package
-        ])))
-        let reply = try TailingProtocol.readControl { try socket.readExactly($0, timeout: 3) }
+        ])), timeout: timeout ?? 5)
+        let deadline = timeout.map { ProcessInfo.processInfo.systemUptime + $0 }
+        let reply = try TailingProtocol.readControl { count in
+            let remaining = deadline.map { $0 - ProcessInfo.processInfo.systemUptime } ?? 3
+            return try socket.readExactly(count, timeout: remaining)
+        }
         guard reply.command == 0x70000011,
               let accepted = try TailingProtocol.object(reply.payload)["status"] as? Bool else {
             throw TailingError.protocolFailure(CWL("目标设备未接受 iOS 投屏请求"))
@@ -290,12 +328,7 @@ final class TailingConnection: @unchecked Sendable {
                 guard profile == .carbit, readingHeader else { return try socket.readExactly(count, timeout: 5) }
                 // A pause between pulls is normal. Timeout on a single byte so a partial
                 // header is never discarded or mistaken for the start of another request.
-                let first: Data
-                do { first = try socket.readExactly(1, timeout: 3) }
-                catch TailingError.timeout {
-                    onCarbitIdle()
-                    first = try socket.readExactly(1, timeout: 12)
-                }
+                let first = try firstCarbitPullByte(socket, started: pullStarted, onIdle: onCarbitIdle)
                 return try first + socket.readExactly(count - 1, timeout: 5)
             }
         } catch {
@@ -307,6 +340,27 @@ final class TailingConnection: @unchecked Sendable {
                                                      Int(request.command), request.payload.count))
         }
         return pullWait
+    }
+
+    private func checkCarbitWiFi() throws {
+        if let carbitWiFiAddress, carbitWiFiAddress() != localIP { throw TailingError.carbitWiFiUnavailable }
+    }
+
+    private func firstCarbitPullByte(_ socket: TailingSocket, started: TimeInterval, onIdle: () -> Void) throws -> Data {
+        do { return try socket.readExactly(1, timeout: 3) }
+        catch TailingError.timeout { onIdle() }
+        // Check the interface only during a pause. Control traffic gives a live but idle
+        // receiver its original 15 s grace; a wholly silent peer can be retried sooner.
+        while true {
+            try checkCarbitWiFi()
+            condition.lock()
+            let lastActivity = max(started, lastCarbitControlAt)
+            condition.unlock()
+            let remaining = min(started + 15, lastActivity + 8) - ProcessInfo.processInfo.systemUptime
+            guard remaining > 0 else { throw TailingError.timeout(CWL("接收仪表数据")) }
+            do { return try socket.readExactly(1, timeout: min(1, remaining)) }
+            catch TailingError.timeout { continue }
+        }
     }
 
     func checkHealth() throws {
@@ -321,9 +375,9 @@ final class TailingConnection: @unchecked Sendable {
     }
 
     func newConnection() -> TailingConnection {
-        TailingConnection(localIP: localIP, targetIP: targetIP, profile: profile, phone: phone,
+        TailingConnection(localIP: localIP, targetIP: carbitBrowse == nil ? targetIP : preferredIP, profile: profile, phone: phone,
                           ports: ports, identityProvider: identityProvider, sourceSize: sourceSize, carbitBrowse: carbitBrowse,
-                          onCarbitTouches: onCarbitTouches, log: log)
+                          carbitWiFiAddress: carbitWiFiAddress, onCarbitTouches: onCarbitTouches, log: log)
     }
 
     func close(notifyPeer: Bool = true) {
@@ -405,6 +459,9 @@ final class TailingConnection: @unchecked Sendable {
             let request = try TailingProtocol.readControl { count in
                 defer { readingHeader = false }
                 return try socket.readExactly(count, waitForFirstByte: readingHeader)
+            }
+            if profile == .carbit {
+                condition.lock(); lastCarbitControlAt = ProcessInfo.processInfo.systemUptime; condition.unlock()
             }
             var payload = Data()
             switch request.command {

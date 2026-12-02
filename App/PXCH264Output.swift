@@ -156,35 +156,59 @@ final class PXCH264Output {
 
         private func run() {
             var current = lock.withLock { connection }
-            var retryDelay = 1
-            var reconnecting = false
+            let recovery = CarbitDiscovery.Recovery()
+            var startupDelay = 1
+            var retrySince: TimeInterval?
+            var lastRetryCause: String?
+            var lastRetryLog: TimeInterval = 0
             while active {
+                let attemptStarted = ProcessInfo.processInfo.systemUptime
+                let retryDelay: TimeInterval
                 do {
-                    let size = try current.start(onCarbitStatus: report)
+                    let size = try current.start(carbitRecovery: recovery, onCarbitStatus: report)
                     guard active else { break }
-                    if reconnecting {
-                        onLog(CWL("亿连已重新建立投屏连接"))
+                    if let since = retrySince {
+                        let elapsed = ProcessInfo.processInfo.systemUptime - since
+                        onLog(CWL("亿连已重新建立投屏连接，重试耗时 {1} 秒", [String(format: "%.1f", elapsed)]))
                         requestKeyframe()
                     }
-                    retryDelay = 1
+                    retrySince = nil
+                    lastRetryCause = nil
+                    startupDelay = 1
                     sentPicture = false
                     try stream(connection: current, initialSize: size)
                     break
                 } catch {
                     guard active else { break }
-                    guard profile == .carbit, (error as? TailingError)?.allowsReconnect == true else {
+                    guard profile == .carbit, let failure = error as? TailingError, failure.allowsReconnect else {
                         onLog(CWL("{1}输出失败：{2}", [profile.name, error.localizedDescription]))
                         report(CWL("{1}连接失败：{2}", [profile.name, error.localizedDescription]))
                         break
                     }
-                    if case TailingError.carbitNotFound = error { report(error.localizedDescription) }
+                    let now = ProcessInfo.processInfo.systemUptime
+                    if retrySince == nil { retrySince = now }
+                    let waitingForWiFi = failure.needsWiFiAddress
+                    let cause = error.localizedDescription
+                    if waitingForWiFi { report(TailingError.carbitWiFiUnavailable.localizedDescription) }
+                    else if case .carbitNotFound = failure { report(cause) }
                     else { report(CWL("等待车机上的亿连，正在自动重连…")) }
-                    onLog(CWL("亿连连接中断（{1}），{2} 秒后重试", [error.localizedDescription, String(retryDelay)]))
+                    if recovery.peer != nil || waitingForWiFi {
+                        // Retry immediately after a live stream drops, then at most once a second.
+                        retryDelay = max(0, 1 - (now - attemptStarted))
+                    } else {
+                        retryDelay = TimeInterval(startupDelay)
+                        startupDelay = min(startupDelay * 2, 8)
+                    }
+                    if lastRetryCause != cause || now - lastRetryLog >= 5 {
+                        onLog(CWL("亿连连接中断（{1}），{2} 秒后重试", [cause, String(format: "%.1f", retryDelay)]))
+                        lastRetryCause = cause
+                        lastRetryLog = now
+                    }
                 }
                 // Keep decoding the local CarPlay source and preview. Release every old listener
                 // before announcing the replacement, and let Stop interrupt the backoff.
                 current.close(notifyPeer: false)
-                guard stopRequested.wait(timeout: .now() + .seconds(retryDelay)) == .timedOut else { break }
+                guard stopRequested.wait(timeout: .now() + retryDelay) == .timedOut else { break }
                 let next = current.newConnection()
                 let installed = lock.withLock {
                     guard !cancelled else { return false }
@@ -193,8 +217,6 @@ final class PXCH264Output {
                 }
                 guard installed else { break }
                 current = next
-                reconnecting = true
-                retryDelay = min(retryDelay * 2, 8)
             }
             current.close()
             queue.async { [self] in close() }

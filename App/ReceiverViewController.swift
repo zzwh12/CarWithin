@@ -569,6 +569,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         receiver.onCarbitState = { [weak self] message in
             guard let self, self.running, self.outputMode == .carbit else { return }
             self.updateCarbitStatus(message)
+            self.refreshCarbitSourceAddress()
         }
         receiver.onBrowserDisplay = { [weak self] display, viewerID in self?.browserReportedDisplay(display, viewerID: viewerID) }
         receiver.onBrowserStruggling = { [weak self] peer, reason in self?.browserStruggling(peer: peer, reason: reason) }
@@ -1510,6 +1511,13 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
 
     private func refreshNetworkAddresses() {
         refreshBrowserAddressLabels()
+        refreshCarbitSourceAddress()
+    }
+
+    private func refreshCarbitSourceAddress() {
+        guard running, modeControl.selectedSegmentIndex == 1, outputMode == .carbit,
+              let address = ReceiverConfiguration.wifiIPv4Address() else { return }
+        sameDevice.updateCarbitAddress(address)
     }
 
     private func waitForLocalNetwork() {

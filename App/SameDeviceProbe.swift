@@ -61,6 +61,20 @@ final class SameDeviceProbe {
         controlConnected = true
         stage(CWL("CarPlay 控制连接已建立，正在协商会话"))
     }
+    func updateCarbitAddress(_ address: String) {
+        guard active, expectsLocalControl, var config = configuration,
+              config.carbitEnabled, config.address != address else { return }
+        config.address = address
+        do {
+            // Keep the existing iAP2 link and listener. A fresh session request tells
+            // iOS where the same receiver is listening after DHCP assigns a new IP.
+            if requested {
+                try requestSession(config)
+                onLog?(CWL("已向本机 CarPlay 更新亿连 Wi-Fi 地址：{1}", [address]))
+            }
+            configuration = config
+        } catch { onLog?(CWL("会话重试失败：{1}", [error.localizedDescription])) }
+    }
     private func requestSession(_ configuration: ReceiverConfiguration) throws {
         let wifi = try AccessoryMessages.WiFi(ssid: configuration.ssid, password: configuration.password, channel: configuration.wifiChannel)
         try send(AccessoryMessages.startSession(address: configuration.address, port: configuration.port,
@@ -141,8 +155,9 @@ final class SameDeviceProbe {
                 let run = generation
                 for delay in [3.0, 6.0, 9.0] {
                     DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-                        guard let self, self.active, self.generation == run, !self.controlConnected else { return }
-                        do { try self.requestSession(configuration) }
+                        guard let self, self.active, self.generation == run, !self.controlConnected,
+                              let current = self.configuration else { return }
+                        do { try self.requestSession(current) }
                         catch { self.finish(CWL("会话重试失败：{1}", [String(describing: error)])) }
                     }
                 }

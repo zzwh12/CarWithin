@@ -79,7 +79,7 @@ struct TailingTests {
         func select(preferred: String?, last: String?, ready: [String]) throws -> String? {
             tried = []; browsed = false
             return try CarbitDiscovery.select(localIP: phone, preferred: preferred, lastConnected: last,
-                subnet: subnet, advertised: {
+                subnet: { subnet }, advertised: {
                     browsed = true
                     return [phone, "8.8.8.8", first, second, first]
                 }) { batch, _ in
@@ -103,10 +103,33 @@ struct TailingTests {
         var cancelledProbes = 0
         do {
             let _: String? = try CarbitDiscovery.select(localIP: phone, preferred: nil, lastConnected: nil,
-                subnet: subnet, advertised: { throw TailingError.closed }) { _, _ in cancelledProbes += 1; return nil }
+                subnet: { subnet }, advertised: { throw TailingError.closed }) { _, _ in cancelledProbes += 1; return nil }
             throw TestError.failed("取消查找后仍继续连接")
         } catch TailingError.closed {}
         try expect(cancelledProbes == 0, "已取消的查找不得继续扫描子网")
+        let recovery = CarbitDiscovery.Recovery()
+        try expect(recovery.attempt(from: phone, at: 0) == .startup, "首次连接仍应自动发现")
+        recovery.connected(to: first, from: phone)
+        var subnetReads = 0
+        let direct = recovery.attempt(from: phone, at: 100)
+        tried = []; browsed = false
+        let absent: String? = try CarbitDiscovery.select(localIP: phone, preferred: manual, lastConnected: cached,
+            subnet: { subnetReads += 1; return subnet }, mode: direct, advertised: { browsed = true; return [second] }) { batch, _ in
+                tried += batch; return nil
+            }
+        try expect(direct == .direct(first) && absent == nil && tried == [first] && subnetReads == 0 && !browsed,
+                   "刚断线时只直连已经完成媒体协商的车机")
+        try expect(recovery.attempt(from: phone, at: 104) == .direct(first), "快速重连期间应跳过整网查找")
+        let fallback = recovery.attempt(from: phone, at: 105)
+        let replacement = try CarbitDiscovery.select(localIP: phone, preferred: manual, lastConnected: cached,
+            subnet: { subnet }, mode: fallback, advertised: { [second] }) { batch, _ in batch.first { $0 == second } }
+        try expect(fallback == .rediscover(first) && replacement == second, "原地址持续失效后能找到已换 IP 的车机")
+        try expect(recovery.attempt(from: phone, at: 106) == .direct(first), "两轮全网查找之间继续快速直连")
+        try expect(recovery.attempt(from: "192.168.2.20", at: 107) == .rediscover(first), "本机 Wi-Fi 换地址应立即允许重新发现")
+        recovery.connected(to: second, from: phone)
+        try expect(recovery.attempt(from: phone, at: 200) == .direct(second), "下一次断线应使用新协商成功的车机")
+        try expect(recovery.attempt(from: second, at: 201) == .startup && recovery.peer == nil, "本机接管旧车机地址后应丢弃直连目标")
+        print("PASS: verified Carbit peer retries without Bonjour or subnet enumeration, fallback after an IP change and recovery reset")
         try verifyCarbitAnnouncement()
         print("PASS: Carbit startup discovery, preferred/cached/advertised/unadvertised receivers, stale addresses, cancellation and PXC acceptance")
         let odd = try outputSize(for: .carbit, reportedWidth: 1281, reportedHeight: 721)

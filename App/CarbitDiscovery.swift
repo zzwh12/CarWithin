@@ -5,6 +5,40 @@ enum CarbitDiscovery {
     static let lastConnectedKey = "carbitLastConnectedAddress"
     typealias Browse = (_ check: () throws -> Void) throws -> [String]
 
+    enum Attempt: Equatable {
+        case startup
+        case direct(String)
+        case rediscover(String)
+    }
+
+    /// Owned by the projection worker for the lifetime of one CarPlay session.
+    final class Recovery {
+        private(set) var peer: String?
+        private var localIP: String?
+        private var nextSearch: TimeInterval?
+
+        func connected(to peer: String, from localIP: String) {
+            self.peer = peer
+            self.localIP = localIP
+            nextSearch = nil
+        }
+
+        func attempt(from address: String, at now: TimeInterval) -> Attempt {
+            guard let peer else { return .startup }
+            guard peer != address else {
+                self.peer = nil
+                return .startup
+            }
+            if localIP != address || now >= (nextSearch ?? .infinity) {
+                localIP = address
+                nextSearch = now + 15
+                return .rediscover(peer)
+            }
+            if nextSearch == nil { nextSearch = now + 5 }
+            return .direct(peer)
+        }
+    }
+
     static func isLocalAddress(_ text: String) -> Bool {
         let fields = text.split(separator: ".", omittingEmptySubsequences: false)
         guard fields.count == 4 else { return false }
@@ -15,7 +49,8 @@ enum CarbitDiscovery {
     }
 
     /// An explicit address may be routed. Only reuse a cached address on its own subnet.
-    static func select<T>(localIP: String, preferred: String?, lastConnected: String?, subnet: [String],
+    static func select<T>(localIP: String, preferred: String?, lastConnected: String?, subnet: () -> [String],
+                          mode: Attempt = .startup,
                           advertised: () throws -> [String],
                           connect: ([String], TimeInterval) throws -> T?) throws -> T? {
         var tried: Set<String> = [localIP]
@@ -24,6 +59,14 @@ enum CarbitDiscovery {
             return candidates.isEmpty ? nil : try connect(candidates, timeout)
         }
 
+        switch mode {
+        case .direct(let peer):
+            return try attempt([peer], timeout: 0.65)
+        case .rediscover(let peer):
+            if let selected = try attempt([peer], timeout: 0.65) { return selected }
+        case .startup: break
+        }
+        let subnet = subnet()
         let cached = lastConnected.flatMap { subnet.contains($0) ? $0 : nil }
         if let selected = try attempt([preferred, cached].compactMap { $0 }, timeout: 2) { return selected }
         if let selected = try attempt(advertised(), timeout: 2) { return selected }

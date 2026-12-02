@@ -293,6 +293,7 @@ private struct SimulatedMediaReceiver {
 }
 
 func verifyCarbitReconnect() throws {
+    try require(TailingError.system("bind", 49).needsWiFiAddress, "Darwin 错误 49 应等待本机 Wi-Fi 地址恢复")
     let announcement = try TailingSocket.listening(localIP: "127.0.0.1", port: 0)
     defer { announcement.close() }
     let reserved = try (0..<3).map { _ in try TailingSocket.listening(localIP: "127.0.0.1", port: 0) }
@@ -303,9 +304,11 @@ func verifyCarbitReconnect() throws {
     let bars = try makeH264TestBars(source), swapped = try makeH264TestBars(source, swapped: true)
     let identity = try TailingIdentity.generate()
     let attempts = MediaBox(0)
-    let connection = TailingConnection(localIP: "127.0.0.1", targetIP: "127.0.0.1", profile: .carbit,
+    let wifiIP = MediaBox<String?>("127.0.0.1")
+    let connection = TailingConnection(localIP: "192.0.2.42", targetIP: "127.0.0.1", profile: .carbit,
         phone: .init(package: "test.carwithin", versionCode: 1, model: "iPhone", systemVersion: "17.0", width: 1170, height: 2532, rotation: 0),
-        ports: ports, identityProvider: { attempts.set(attempts.get() + 1); return identity }, sourceSize: source, log: { print($0) })
+        ports: ports, identityProvider: { attempts.set(attempts.get() + 1); return identity }, sourceSize: source,
+        carbitWiFiAddress: { wifiIP.get() }, log: { print($0) })
 
     // These two callbacks run on the main queue, just as they do on the phone.
     var status = "", previews = 0
@@ -338,12 +341,17 @@ func verifyCarbitReconnect() throws {
     let before = previews
     output.append(swapped, codec: .h264, keyframe: true)
     try waitFor("重连期间本机仍应显示新的 CarPlay 画面") { previews > before }
-    try answerAnnouncement(announcement, accepted: false) // Receiver still in the background.
+    for _ in 0..<3 { try answerAnnouncement(announcement, accepted: false) } // Receiver still on the desktop.
+    let readyAt = ProcessInfo.processInfo.systemUptime
     try answerAnnouncement(announcement, accepted: true)
     let second = try SimulatedMediaReceiver(ports: ports, profile: .carbit, panel: panel)
     defer { second.close() }
     try waitFor("重新协商后应先等待拉帧") { status == waiting }
-    try verifyH264TestBars(second.pull(), size: source, swapped: true)
+    let firstFrame = try second.pull()
+    let resumeTime = ProcessInfo.processInfo.systemUptime - readyAt
+    try require(resumeTime < 3.5, "车机重新可用后不应等待整网扫描或八秒退避")
+    try verifyH264TestBars(firstFrame, size: source, swapped: true)
+    print(String(format: "PASS: Carbit ready to first recovery IDR after three refusals in %.2f s", resumeTime))
     try waitFor("重连首帧写入后应显示发送中") { status == sending }
 
     // A fresh video callback can arrive before the old peer sends FIN.
@@ -356,9 +364,33 @@ func verifyCarbitReconnect() throws {
     defer { third.close() }
     try verifyH264TestBars(third.pull(), size: source, swapped: true)
     try waitFor("长期无拉帧先显示暂停", seconds: 6) { status == paused }
-    try waitFor("半开连接应退出并重试", seconds: 14) { status == retrying }
+    try waitFor("完全静默的半开连接应退出并重试", seconds: 8) { status == retrying }
+    try answerAnnouncement(announcement, accepted: true)
+    let fourth = try SimulatedMediaReceiver(ports: ports, profile: .carbit, panel: panel)
+    defer { fourth.close() }
+    try verifyH264TestBars(fourth.pull(), size: source, swapped: true)
+
+    let awaitingWiFi = CWL("正在等待 iPhone 的 Wi-Fi 地址以重连亿连…")
+    wifiIP.set(nil)
+    try waitFor("暂停拉帧时应及时发现 Wi-Fi 地址消失", seconds: 5) { status == awaitingWiFi }
+    let offlineAttempts = attempts.get()
+    RunLoop.main.run(until: Date(timeIntervalSinceNow: 1.2))
+    try require(attempts.get() == offlineAttempts, "无 Wi-Fi 地址时不应创建身份或绑定旧端口")
+    // Simulate DHCP briefly reporting an address the host can no longer bind (Darwin errno 49).
+    wifiIP.set("192.0.2.42")
+    try waitFor("应尝试使用更新的本机地址") { attempts.get() > offlineAttempts }
+    wifiIP.set("127.0.0.1")
+    try answerAnnouncement(announcement, accepted: true)
+    let rebound = try SimulatedMediaReceiver(ports: ports, profile: .carbit, panel: panel)
+    defer { rebound.close() }
+    try verifyH264TestBars(rebound.pull(), size: source, swapped: true)
+    print("PASS: Carbit waited through Wi-Fi loss, recovered from an unavailable bind address, and delivered a fresh IDR")
+    wifiIP.set(nil)
+    rebound.video.close()
+    try waitFor("停止前应正在等待 Wi-Fi") { status == awaitingWiFi }
     let started = attempts.get()
     output.stop()
+    wifiIP.set("127.0.0.1")
     RunLoop.main.run(until: Date(timeIntervalSinceNow: 1.5))
     try require(attempts.get() == started, "手动停止后不应再发起连接")
     for port in [ports.control, ports.auxiliary, ports.video] {

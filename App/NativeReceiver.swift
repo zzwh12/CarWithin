@@ -106,6 +106,7 @@ final class NativeReceiver {
                 let sourceSize = InstrumentFrameSize(width: configuration.width, height: configuration.height)
                 let connection = TailingConnection(localIP: configuration.address, targetIP: configuration.carbitAddress ?? "",
                     profile: .carbit, phone: phone, sourceSize: sourceSize, carbitBrowse: TDSCarKitReceiverBrowser.carbitAddresses,
+                    carbitWiFiAddress: ReceiverConfiguration.wifiIPv4Address,
                     onCarbitTouches: { [weak self] id, points in
                         self?.touches(source: "carbit-\(id)", points, generation: run)
                     }, log: { [weak self] in self?.log($0) })

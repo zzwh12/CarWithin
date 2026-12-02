@@ -96,16 +96,23 @@ enum TailingDiscovery {
         throw TailingError.timeout("自动查找未发现仪表，请确认已连接仪表 Wi-Fi 并开启 MotoPlay 投屏，或关闭自动查找后填写仪表 IP")
     }
 
-    static func connect(localIP: String, addresses: [String], port: UInt16, timeout: TimeInterval,
+    static func connect(localIP: String, addresses: [String], port: UInt16, timeout: TimeInterval, retryPeer: String? = nil,
                         track: @escaping (TailingSocket) throws -> TailingSocket,
                         check: @escaping () throws -> Void,
                         accept: (String, TailingSocket) throws -> Bool) throws -> (address: String, socket: TailingSocket)? {
         // Unicast TCP avoids relying on a multicast entitlement for discovery.
+        var nextPeerProbe = ProcessInfo.processInfo.systemUptime + 1
         for start in stride(from: 0, to: addresses.count, by: 16) {
             try check()
             let results = Connections()
             let group = DispatchGroup()
-            let batch = addresses[start..<min(start + 16, addresses.count)]
+            var batch = Array(addresses[start..<min(start + 16, addresses.count)])
+            let now = ProcessInfo.processInfo.systemUptime
+            if let retryPeer, now >= nextPeerProbe, !batch.contains(retryPeer) {
+                // The previous unit may have reopened projection during a subnet scan.
+                batch.insert(retryPeer, at: 0)
+                nextPeerProbe = now + 1
+            }
             for address in batch {
                 group.enter()
                 DispatchQueue.global(qos: .userInitiated).async {

@@ -19114,23 +19114,6 @@
         }
       }
     },
-    "亿连已重新建立投屏连接": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "CarbitLink projection reconnected."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "亿连已重新建立投屏连接"
-          }
-        }
-      }
-    },
     "等待车机上的亿连，正在自动重连…": {
       "extractionState": "manual",
       "localizations": {
@@ -19280,6 +19263,108 @@
           "stringUnit": {
             "state": "translated",
             "value": "未找到可连接的亿连车机，将自动重试。请确认车机投屏已打开，或停止后到连接设置查找车机或填写 IP。"
+          }
+        }
+      }
+    },
+    "正在等待 iPhone 的 Wi-Fi 地址以重连亿连…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for an iPhone Wi-Fi address to reconnect to CarbitLink…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在等待 iPhone 的 Wi-Fi 地址以重连亿连…"
+          }
+        }
+      }
+    },
+    "iPhone 的 Wi-Fi 地址已从 {1} 变为 {2}，亿连将使用新地址。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The iPhone Wi-Fi address changed from {1} to {2}. CarbitLink will use the new address."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone 的 Wi-Fi 地址已从 {1} 变为 {2}，亿连将使用新地址。"
+          }
+        }
+      }
+    },
+    "正在直连上次的亿连车机 {1}…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reconnecting directly to the previous CarbitLink head unit at {1}…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在直连上次的亿连车机 {1}…"
+          }
+        }
+      }
+    },
+    "等待上次连接的亿连车机 {1}": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for the previous CarbitLink head unit at {1}"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待上次连接的亿连车机 {1}"
+          }
+        }
+      }
+    },
+    "已向本机 CarPlay 更新亿连 Wi-Fi 地址：{1}": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sent the updated Wi-Fi address {1} to local CarPlay."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已向本机 CarPlay 更新亿连 Wi-Fi 地址：{1}"
+          }
+        }
+      }
+    },
+    "亿连已重新建立投屏连接，重试耗时 {1} 秒": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CarbitLink projection reconnected after {1} s of retries."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "亿连已重新建立投屏连接，重试耗时 {1} 秒"
           }
         }
       }
