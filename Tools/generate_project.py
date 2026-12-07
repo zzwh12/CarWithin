@@ -45,13 +45,14 @@ localization_path = 'App/Localization/Localizable.xcstrings'
 localization_ref = add('ref:'+localization_path, f'isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = {q(localization_path)}; sourceTree = "<group>";')
 refs.append(localization_ref)
 resource_builds.append(add('build:'+localization_path, f'isa = PBXBuildFile; fileRef = {localization_ref};'))
-privacy_children = []
-for language in ['en', 'zh-Hans']:
-    path = f'App/Localization/{language}.lproj/InfoPlist.strings'
-    privacy_children.append(add('ref:'+path, f'isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = {q(language)}; path = {q(path)}; sourceTree = "<group>";'))
-privacy_group = add('privacy-localizations', f'isa = PBXVariantGroup; children = ({",".join(privacy_children)},); name = InfoPlist.strings; sourceTree = "<group>";')
-refs.append(privacy_group)
-resource_builds.append(add('privacy-build', f'isa = PBXBuildFile; fileRef = {privacy_group};'))
+for table, key in [('InfoPlist.strings', 'privacy'), ('AppShortcuts.strings', 'shortcuts')]:
+    children = []
+    for language in ['en', 'zh-Hans']:
+        path = f'App/Localization/{language}.lproj/{table}'
+        children.append(add('ref:'+path, f'isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = {q(language)}; path = {q(path)}; sourceTree = "<group>";'))
+    group = add(key+'-localizations', f'isa = PBXVariantGroup; children = ({",".join(children)},); name = {table}; sourceTree = "<group>";')
+    refs.append(group)
+    resource_builds.append(add(key+'-build', f'isa = PBXBuildFile; fileRef = {group};'))
 for license_path in ['App/KCP-LICENSE.txt', 'App/ANTBMS-LICENSE.txt']:
     license_ref = add('ref:'+license_path, f'isa = PBXFileReference; lastKnownFileType = text; path = {q(license_path)}; sourceTree = "<group>";')
     refs.append(license_ref)

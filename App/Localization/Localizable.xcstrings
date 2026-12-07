@@ -19352,6 +19352,108 @@
         }
       }
     },
+    "后台启动 CarPlay": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start CarPlay in the Background"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "后台启动 CarPlay"
+          }
+        }
+      }
+    },
+    "使用已保存的连接设置启动 CarPlay。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start CarPlay with your saved connection settings."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用已保存的连接设置启动 CarPlay。"
+          }
+        }
+      }
+    },
+    "请在 CarWithin 设置中开启「锁屏与后台继续运行」。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn on “Keep Running While Locked or in Background” in CarWithin settings."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在 CarWithin 设置中开启「锁屏与后台继续运行」。"
+          }
+        }
+      }
+    },
+    "iOS 未允许启动后台音频。请打开 CarWithin 启动一次后重试。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iOS could not start background audio. Open CarWithin, start CarPlay once, then try again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iOS 未允许启动后台音频。请打开 CarWithin 启动一次后重试。"
+          }
+        }
+      }
+    },
+    "请解锁设备后重试，以读取已保存的连接配置。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock this device and try again to access your saved connection settings."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请解锁设备后重试，以读取已保存的连接配置。"
+          }
+        }
+      }
+    },
+    "在系统「快捷指令」中创建个人自动化，选择车载 Wi-Fi 或蓝牙，再添加 CarWithin 的「后台启动 CarPlay」操作。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create a personal automation in Shortcuts, choose your car’s Wi-Fi or Bluetooth, then add CarWithin’s “Start CarPlay in the Background” action."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在系统「快捷指令」中创建个人自动化，选择车载 Wi-Fi 或蓝牙，再添加 CarWithin 的「后台启动 CarPlay」操作。"
+          }
+        }
+      }
+    },
     "亿连已重新建立投屏连接，重试耗时 {1} 秒": {
       "extractionState": "manual",
       "localizations": {

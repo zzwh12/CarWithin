@@ -22,6 +22,7 @@ Choose Browser, CarLife, AirPlay, or CarbitLink Direct under Settings → Connec
 ## What is new in 1.0.5
 
 - The new Connect on Launch switch is off by default. Enable it to start a connection with your saved output settings the next time you open CarWithin.
+- **Start CarPlay with a personal automation.** Turn on **Keep Running While Locked or in Background** and connect once in the updated app to save the car’s Wi-Fi preset and grant initial permissions. In **Shortcuts → Automation → +**, choose the car’s Wi-Fi or Bluetooth and add CarWithin’s **Start CarPlay in the Background** action. On iOS 17 or later, you can select **Run Immediately** for either trigger. The action uses the current preset and output and keeps an existing connection running.
 - Added optional ANT BMS telemetry and battery cards, disabled by default.
 - Added English interfaces for the app and browser receiver.
 - Improved saved Wi-Fi passwords, CarLife discovery and AirPlay recovery, and added supporter and contributor views.

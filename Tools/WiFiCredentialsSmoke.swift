@@ -4,6 +4,7 @@ import Security
 // Substitute the Security calls in this smoke-test executable only. This exercises
 // entitlement errors deterministically without changing the developer's real Keychain.
 private var items: [String: Data] = [:]
+private var accessibility: [String: String] = [:]
 private var forcedStatus: OSStatus?
 private var forcedAddStatus: OSStatus?
 
@@ -20,6 +21,7 @@ func SecItemUpdate(_ query: CFDictionary, _ attributes: CFDictionary) -> OSStatu
     let account = (query as NSDictionary)[kSecAttrAccount] as! String
     guard items[account] != nil else { return errSecItemNotFound }
     items[account] = (attributes as NSDictionary)[kSecValueData] as? Data
+    accessibility[account] = (attributes as NSDictionary)[kSecAttrAccessible] as? String
     return errSecSuccess
 }
 
@@ -27,13 +29,16 @@ func SecItemAdd(_ attributes: CFDictionary, _ result: UnsafeMutablePointer<CFTyp
     if let forcedStatus { return forcedStatus }
     if let forcedAddStatus { return forcedAddStatus }
     let values = attributes as NSDictionary
-    items[values[kSecAttrAccount] as! String] = values[kSecValueData] as? Data
+    let account = values[kSecAttrAccount] as! String
+    items[account] = values[kSecValueData] as? Data
+    accessibility[account] = values[kSecAttrAccessible] as? String
     return errSecSuccess
 }
 
 func SecItemDelete(_ query: CFDictionary) -> OSStatus {
     if let forcedStatus { return forcedStatus }
     let account = (query as NSDictionary)[kSecAttrAccount] as! String
+    accessibility.removeValue(forKey: account)
     return items.removeValue(forKey: account) == nil ? errSecItemNotFound : errSecSuccess
 }
 
@@ -48,6 +53,11 @@ enum WiFiCredentialsSmoke {
         try WiFiCredentials.save("test-password", for: "normal")
         expect(!WiFiCredentials.isTemporary(for: "normal"), "Normal saves must use Keychain")
         expect(try WiFiCredentials.password(for: "normal") == "test-password", "Keychain read")
+        expect(accessibility["normal"] == kSecAttrAccessibleWhenUnlockedThisDeviceOnly as String, "Foreground-only preset")
+        try WiFiCredentials.save("test-password", for: "normal", allowWhileLocked: true)
+        expect(accessibility["normal"] == kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly as String, "Upgrade existing preset for locked starts")
+        try WiFiCredentials.save("test-password", for: "normal", allowWhileLocked: false)
+        expect(accessibility["normal"] == kSecAttrAccessibleWhenUnlockedThisDeviceOnly as String, "Restore unlocked-only protection")
 
         forcedAddStatus = errSecMissingEntitlement
         try WiFiCredentials.save("add-fallback-password", for: "restricted-add")

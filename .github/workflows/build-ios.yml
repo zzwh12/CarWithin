@@ -40,6 +40,15 @@ jobs:
             Tools/UpdateSmoke.swift -o "$RUNNER_TEMP/update-smoke"
           "$RUNNER_TEMP/update-smoke"
 
+      - name: Verify Shortcuts and saved Wi-Fi credentials
+        run: |
+          app="$RUNNER_TEMP/DerivedData/Build/Products/Release-iphoneos/TDSCarKit.app"
+          test -s "$app/Metadata.appintents/extract.actionsdata"
+          for language in zh-Hans en; do
+            plutil -lint "$app/$language.lproj/AppShortcuts.strings"
+          done
+          bash Tools/test_wifi_credentials.sh
+
       - name: Package unsigned IPA
         run: |
           app="$RUNNER_TEMP/DerivedData/Build/Products/Release-iphoneos/TDSCarKit.app"
