@@ -19352,6 +19352,108 @@
         }
       }
     },
+    "请先在 CarWithin 的「Wi-Fi 预设」中添加并选用车载网络。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add and select your car’s network under Wi-Fi Presets in CarWithin."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先在 CarWithin 的「Wi-Fi 预设」中添加并选用车载网络。"
+          }
+        }
+      }
+    },
+    "已选用 Wi-Fi 预设“{1}”，请在 CarWithin 中编辑该预设并保存密码。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Wi-Fi preset “{1}” is selected. Edit it in CarWithin and save its password."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已选用 Wi-Fi 预设“{1}”，请在 CarWithin 中编辑该预设并保存密码。"
+          }
+        }
+      }
+    },
+    "已选用 Wi-Fi 预设“{1}”。请解锁设备，打开 CarWithin 读取该预设的密码后重试。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Wi-Fi preset “{1}” is selected. Unlock your device and open CarWithin to load its password, then try again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已选用 Wi-Fi 预设“{1}”。请解锁设备，打开 CarWithin 读取该预设的密码后重试。"
+          }
+        }
+      }
+    },
+    "已选用 Wi-Fi 预设“{1}”，当前签名无法读取钥匙串。请在 App 内重新输入密码，或使用支持钥匙串的签名。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Wi-Fi preset “{1}” is selected, but this app signature cannot read Keychain. Enter the password again in CarWithin or use a signature with Keychain access."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已选用 Wi-Fi 预设“{1}”，当前签名无法读取钥匙串。请在 App 内重新输入密码，或使用支持钥匙串的签名。"
+          }
+        }
+      }
+    },
+    "读取 Wi-Fi 预设“{1}”的密码失败：{2}": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not read the password for Wi-Fi preset “{1}”. {2}"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "读取 Wi-Fi 预设“{1}”的密码失败：{2}"
+          }
+        }
+      }
+    },
+    "快捷指令使用 Wi-Fi 预设“{1}”，信道 {2}。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shortcuts is using Wi-Fi preset “{1}” on channel {2}."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "快捷指令使用 Wi-Fi 预设“{1}”，信道 {2}。"
+          }
+        }
+      }
+    },
     "后台启动 CarPlay": {
       "extractionState": "manual",
       "localizations": {

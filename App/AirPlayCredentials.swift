@@ -25,19 +25,30 @@ enum WiFiCredentials {
          kSecAttrService as String: "local.tds.carkit.wifi",
          kSecAttrAccount as String: ssid]
     }
-    static func password(for ssid: String) throws -> String? {
+    static func password(for ssid: String, allowWhileLocked: Bool = false) throws -> String? {
         guard !ssid.isEmpty else { return nil }
         temporaryLock.lock()
         let temporary = temporaryPasswords[ssid]
         temporaryLock.unlock()
         if let temporary { return temporary }
-        var lookup = query(ssid); lookup[kSecReturnData as String] = true
+        var lookup = query(ssid)
+        lookup[kSecReturnData as String] = true
+        lookup[kSecReturnAttributes as String] = true
         var result: CFTypeRef?
         let status = SecItemCopyMatching(lookup as CFDictionary, &result)
         if status == errSecItemNotFound { return nil }
-        guard status == errSecSuccess, let data = result as? Data,
-              let password = String(data: data, encoding: .utf8) else {
+        guard status == errSecSuccess else {
             throw NSError(domain: NSOSStatusErrorDomain, code: Int(status))
+        }
+        guard let item = result as? [String: Any], let data = item[kSecValueData as String] as? Data,
+              let password = String(data: data, encoding: .utf8) else {
+            throw NSError(domain: NSOSStatusErrorDomain, code: Int(errSecDecode))
+        }
+        if allowWhileLocked, item[kSecAttrAccessible as String] as? String == kSecAttrAccessibleWhenUnlockedThisDeviceOnly as String {
+            // Upgrade an existing preset while its password is readable. Only change the
+            // protection attribute, so a concurrent password update cannot be overwritten.
+            let update = [kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]
+            SecItemUpdate(query(ssid) as CFDictionary, update as CFDictionary)
         }
         return password
     }

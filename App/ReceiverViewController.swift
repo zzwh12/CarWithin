@@ -81,7 +81,15 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
     private let transportProbeButton = UIButton(type: .system)
     private let orientationControl = ChoiceMenu(items: [CWL("横屏"), CWL("竖屏")])
     private let wifiPathMonitor = NWPathMonitor(requiredInterfaceType: .wifi)
-    private enum StartSource { case app, shortcut }
+    private enum StartSource {
+        case app
+        case shortcut(AccessoryMessages.WiFi?)
+
+        var isShortcut: Bool {
+            if case .shortcut = self { return true }
+            return false
+        }
+    }
     private enum StartSettings { case connection, wifi, output }
     private var waitingSource = StartSource.app
     private var networkWaitTask: Task<Void, Error>?
@@ -313,7 +321,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         ssidField.text = selectedPreset?.ssid ?? UserDefaults.standard.string(forKey: "wifiSSID")
         ssidField.addTarget(self, action: #selector(networkNameChanged), for: .editingChanged)
         ssidField.addTarget(self, action: #selector(loadWiFiPassword), for: .editingDidEnd)
-        channelField.text = String(Int(selectedPreset?.channel ?? UInt8(UserDefaults.standard.object(forKey: "wifiChannel") as? Int ?? 36)))
+        channelField.text = String(selectedPreset?.channel ?? 36)
         openNetworkSwitch.isOn = selectedPreset?.isOpen ?? false
         channelField.keyboardType = .numberPad
         channelField.placeholder = CWL("默认 36，一般无需修改")
@@ -834,7 +842,11 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
     @objc private func keepAliveChanged() {
         UserDefaults.standard.set(keepAliveSwitch.isOn, forKey: "backgroundKeepAlive")
         if !keepAliveSwitch.isOn { keepAlive.stop() }
-        else if running, UIApplication.shared.applicationState == .active { keepAlive.start() }
+        else {
+            // Make an existing selection available next time Shortcuts wakes a locked phone.
+            _ = try? WiFiPresetStore.selectedConnection()
+            if running, UIApplication.shared.applicationState == .active { keepAlive.start() }
+        }
     }
     @objc private func appearanceChanged() {
         UserDefaults.standard.set(appearanceControl.selectedSegmentIndex, forKey: "carPlayAppearance")
@@ -1205,7 +1217,8 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         guard passwordLoadedForSSID != ssid else { return }
         passwordLoadedForSSID = ssid
         do {
-            if let saved = try WiFiCredentials.password(for: ssid) {
+            let allowWhileLocked = keepAliveSwitch.isOn && WiFiPresetStore.selected()?.ssid == ssid
+            if let saved = try WiFiCredentials.password(for: ssid, allowWhileLocked: allowWhileLocked) {
                 passwordField.text = saved; openNetworkSwitch.isOn = saved.isEmpty
                 passwordStatus.text = WiFiCredentials.isTemporary(for: ssid)
                     ? WiFiCredentials.temporaryNotice : CWL("已读取保存的 Wi-Fi 配置")
@@ -1292,8 +1305,6 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
             do { try WiFiCredentials.save(config.password, for: config.ssid, allowWhileLocked: keepAliveSwitch.isOn) }
             catch { throw ConfigurationError(CWL("无法安全保存 Wi-Fi 密码，请重试。")) }
             passwordStatus.text = WiFiCredentials.savedMessage(for: config.ssid)
-            UserDefaults.standard.set(config.ssid, forKey: "wifiSSID")
-            UserDefaults.standard.set(Int(config.wifiChannel), forKey: "wifiChannel")
             WiFiPresetStore.upsert(ssid: config.ssid, channel: config.wifiChannel, isOpen: openNetworkSwitch.isOn)
             refreshWiFiPresetMenu()
         }
@@ -1383,28 +1394,39 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         loadViewIfNeeded()
         guard !running else { return }
         if identity == nil, UIApplication.shared.isProtectedDataAvailable { loadIdentity() }
-        if needsNetworkDetails, passwordField.text?.isEmpty != false { loadWiFiPassword() }
-        try startReceiver(from: .shortcut)
+        try startReceiver(from: .shortcut(nil))
         // Keep the invocation alive while DHCP settles. Concurrent invocations share this wait.
         while let wait = networkWaitTask { try await wait.value }
     }
 
-    private func startReceiver(from source: StartSource = .app) throws {
+    private func startReceiver(from request: StartSource = .app) throws {
         guard !running else { return }
         func failure(_ message: String, settings: StartSettings? = nil) -> ConfigurationError {
             statusLabel.text = message
             log(message)
             if !waitingForNetwork { keepAlive.stop() }
-            if source == .app, let settings {
+            if !request.isShortcut, let settings {
                 revealSettings(wifi: settings == .wifi, output: settings == .output)
             }
             return ConfigurationError(message)
         }
-        if source == .shortcut, !keepAliveSwitch.isOn {
+        if request.isShortcut, !keepAliveSwitch.isOn {
             throw failure(CWL("请在 CarWithin 设置中开启「锁屏与后台继续运行」。"))
         }
+        if waitingForNetwork, !request.isShortcut || waitingSource.isShortcut { return }
+        let source: StartSource
+        if case .shortcut(nil) = request, needsNetworkDetails {
+            let wifi: AccessoryMessages.WiFi
+            do { wifi = try WiFiPresetStore.selectedConnection() }
+            catch { throw failure(error.localizedDescription, settings: .wifi) }
+            // Carry the same saved SSID, password and channel through DHCP waits and retries.
+            source = .shortcut(wifi)
+            log(CWL("快捷指令使用 Wi-Fi 预设“{1}”，信道 {2}。", [wifi.ssid, String(wifi.channel)]))
+        } else {
+            source = request
+        }
         if waitingForNetwork {
-            if source == .shortcut { waitingSource = .shortcut }
+            waitingSource = source
             return
         }
         guard let identity else {
@@ -1413,13 +1435,13 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
             throw failure(message)
         }
         func prepareSession(_ config: ReceiverConfiguration) throws {
-            if source == .app {
+            if !source.isShortcut {
                 do { try saveSettings(config) } catch { throw failure(error.localizedDescription) }
             }
             // Acquire background audio before requesting the CarPlay route.
             if keepAliveSwitch.isOn {
                 let started = keepAlive.start()
-                if source == .shortcut, !started {
+                if source.isShortcut, !started {
                     throw failure(CWL("iOS 未允许启动后台音频。请打开 CarWithin 启动一次后重试。"))
                 }
             }
@@ -1433,11 +1455,25 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         if !restartingAutomatically { networkRestartCount = 0 }
         updateCheckTask?.cancel()
         clearStartupHint()
-        view.endEditing(true)
+        if !source.isShortcut { view.endEditing(true) }
         refreshNetworkAddresses()
-        let channel = UInt8(channelField.text ?? "") ?? 36
-        guard (1...196).contains(channel) else {
-            throw failure(CWL("兼容信道请输入 1–196，或留空使用默认值 36。"), settings: .connection)
+        let ssid: String, password: String, channel: UInt8
+        switch source {
+        case .shortcut(let wifi):
+            ssid = wifi?.ssid ?? ""
+            password = wifi?.password ?? ""
+            channel = wifi?.channel ?? 36
+            if let wifi { networkSummary.text = CWL("CarPlay Wi-Fi 预设：{1}", [wifi.ssid]) }
+        case .app:
+            ssid = ssidField.text ?? ""
+            channel = UInt8(channelField.text ?? "") ?? 36
+            guard (1...196).contains(channel) else {
+                throw failure(CWL("兼容信道请输入 1–196，或留空使用默认值 36。"), settings: .connection)
+            }
+            password = !needsNetworkDetails || openNetworkSwitch.isOn ? "" : (passwordField.text ?? "")
+            if needsNetworkDetails, !openNetworkSwitch.isOn, password.isEmpty {
+                throw failure(CWL("请输入 Wi-Fi 密码；开放网络请选择“无密码”。"), settings: .wifi)
+            }
         }
         let outputPort: UInt16?
         let httpsPort: UInt16?
@@ -1457,24 +1493,18 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
             outputPort = nil
             httpsPort = nil
         }
-        guard !needsNetworkDetails || openNetworkSwitch.isOn || !(passwordField.text ?? "").isEmpty else {
-            let message = source == .shortcut && !UIApplication.shared.isProtectedDataAvailable
-                ? CWL("请解锁设备后重试，以读取已保存的连接配置。") : CWL("请输入 Wi-Fi 密码；开放网络请选择“无密码”。")
-            throw failure(message, settings: .wifi)
-        }
-        let password = !needsNetworkDetails || openNetworkSwitch.isOn ? "" : (passwordField.text ?? "")
         if modeControl.selectedSegmentIndex == 2 {
             guard let target = remoteTarget else {
                 throw failure(CWL("请先选择 iPad 接收端，并确保两台设备位于同一 Wi-Fi。"))
             }
             let config = ReceiverConfiguration(name: target.name, address: target.address,
-                ssid: ssidField.text ?? "", password: password, port: target.port,
+                ssid: ssid, password: password, port: target.port,
                 wifiChannel: channel, audioEnabled: false, videoOutputPort: nil, deviceID: target.deviceID)
             do { try config.validate(requiresLocalAddress: false) } catch {
                 throw failure(error.localizedDescription, settings: .connection)
             }
             try prepareSession(config)
-            view.endEditing(true); running = true; modeControl.isEnabled = false; setEditing(false)
+            running = true; modeControl.isEnabled = false; setEditing(false)
             receiverPicker.isEnabled = false; receiverBrowser.stop()
             UIApplication.shared.isIdleTimerDisabled = true
             startButton.setTitle(CWL("停止 iPad 连接"), for: .normal)
@@ -1485,7 +1515,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         if modeControl.selectedSegmentIndex == 1 {
             guard let address = localCarPlayAddress else { waitForLocalNetwork(from: source); return }
             var config = ReceiverConfiguration(name: nameField.text ?? "CarWithin", address: address,
-                ssid: ssidField.text ?? "", password: password, wifiChannel: channel, audioEnabled: soundOutput != .phone,
+                ssid: ssid, password: password, wifiChannel: channel, audioEnabled: soundOutput != .phone,
                 videoOutputPort: outputPort, secureVideoOutputPort: httpsPort,
                 deviceID: ReceiverConfiguration.persistentDeviceID())
             if !restartingAutomatically { autoRestarts = 0; lightLevel = 0; reportedScreen = nil; primaryViewer = nil }
@@ -1498,7 +1528,6 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
             updateVideoAspect()
             try prepareSession(config)
             sessionHasVehicleButton = CarPlayInfo.vehicleButtonSize(in: config) != nil
-            view.endEditing(true)
             running = true; modeControl.isEnabled = false; setEditing(false)
             startButton.setTitle(CWL("停止 CarPlay"), for: .normal)
             startButton.configuration?.image = UIImage(systemName: "stop.fill")
@@ -1523,7 +1552,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
             ipField.text = wifi
         } else if !addresses.contains(ipField.text ?? "") { ipField.text = browserAddress ?? addresses.first }
         var config = ReceiverConfiguration(name: nameField.text ?? "CarWithin", address: ipField.text ?? "",
-            ssid: ssidField.text ?? "", password: password, wifiChannel: channel, audioEnabled: soundOutput != .phone,
+            ssid: ssid, password: password, wifiChannel: channel, audioEnabled: soundOutput != .phone,
             videoOutputPort: outputPort, secureVideoOutputPort: httpsPort,
             deviceID: ReceiverConfiguration.persistentDeviceID())
         configureDisplay(&config)
@@ -1532,7 +1561,6 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         }
         try prepareSession(config)
         sessionHasVehicleButton = CarPlayInfo.vehicleButtonSize(in: config) != nil
-        view.endEditing(true)
         running = true; modeControl.isEnabled = false; setEditing(false); startButton.setTitle(CWL("停止接收"), for: .normal)
         startButton.configuration?.image = UIImage(systemName: "stop.fill")
         UIApplication.shared.isIdleTimerDisabled = true; statusLabel.text = CWL("正在启动接收服务…")
@@ -1574,13 +1602,15 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
                 guard let self else { throw CancellationError() }
                 let address = self.localCarPlayAddress
                 if let address, address == candidate,
-                   self.waitingSource == .shortcut || UIApplication.shared.applicationState == .active {
+                   self.waitingSource.isShortcut || UIApplication.shared.applicationState == .active {
+                    let source = self.waitingSource
+                    self.waitingSource = .app
                     self.networkWaitTask = nil
                     self.modeControl.isEnabled = true
                     self.setEditing(true)
                     self.restartingAutomatically = self.networkRestartCount > 0
                     defer { self.restartingAutomatically = false }
-                    try self.startReceiver(from: self.waitingSource)
+                    try self.startReceiver(from: source)
                     return
                 }
                 candidate = address
@@ -1611,10 +1641,10 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
                 stableSamples += 1
                 guard let address, address != initialAddress || lostAddress, stableSamples >= 3,
                       self.networkRestartCount < 2,
-                      source == .shortcut || UIApplication.shared.applicationState == .active else { continue }
+                      source.isShortcut || UIApplication.shared.applicationState == .active else { continue }
                 self.networkRestartCount += 1
                 self.log(CWL("启动期间 Wi-Fi 已切换或恢复，使用当前地址重新连接 CarPlay"))
-                self.stop(keepingBackgroundAudio: source == .shortcut)
+                self.stop(keepingBackgroundAudio: source.isShortcut)
                 self.restartingAutomatically = true
                 defer { self.restartingAutomatically = false }
                 try? self.startReceiver(from: source)
@@ -1625,6 +1655,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
 
     private func stop(keepingBackgroundAudio: Bool = false) {
         localStartupID = nil
+        waitingSource = .app
         networkWaitTask?.cancel()
         networkWaitTask = nil
         networkStartupTask?.cancel()
@@ -2608,9 +2639,9 @@ extension ReceiverViewController {
             guard let self, self.activeWiFiForm == form else { return }
             self.activeWiFiForm = nil
             self.awaitingNetworkPermission = false
-            guard editable, !self.running, !self.waitingForNetwork else { return }
-            let hasName = !(self.ssidField.text ?? "").isEmpty
-            if hasName, self.saveCurrentWiFiPreset() {
+            guard editable else { return }
+            let canSave = !self.running && !self.waitingForNetwork && !(self.ssidField.text ?? "").isEmpty
+            if canSave, self.saveCurrentWiFiPreset() {
                 self.refreshNetworkSummary()
                 if WiFiCredentials.isTemporary(for: self.ssidField.text ?? "") {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
@@ -2619,7 +2650,7 @@ extension ReceiverViewController {
                 }
                 return
             }
-            let reason = hasName ? self.passwordStatus.text : nil
+            let reason = canSave ? self.passwordStatus.text : nil
             (self.ssidField.text, self.passwordField.text, self.channelField.text,
              self.openNetworkSwitch.isOn, self.passwordLoadedForSSID, self.passwordStatus.text) = previous
             self.refreshNetworkSummary()
