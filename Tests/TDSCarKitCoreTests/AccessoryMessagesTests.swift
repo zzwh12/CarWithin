@@ -58,4 +58,50 @@ final class AccessoryMessagesTests: XCTestCase {
         }
         XCTAssertThrowsError(try AccessoryMessages.identification(name: "Test", deviceID: "bad"))
     }
+
+    func testUltraPairingAddsOnlyTheWirelessThemeAssetsFlag() throws {
+        let deviceID = "02:03:04:05:06:07"
+        let standard = try AccessoryMessages.identification(name: "Test", deviceID: deviceID)
+        let disabled = try AccessoryMessages.identification(name: "Test", deviceID: deviceID, ultraPairing: false)
+        XCTAssertEqual(try disabled.encoded(), try standard.encoded())
+        let experiment = try AccessoryMessages.identification(name: "Test", deviceID: deviceID, ultraPairing: true)
+        let decoded = try IAP2Message.parse(experiment.encoded())
+        XCTAssertEqual(decoded.id, 0x1d01)
+        XCTAssertEqual(decoded.parameters.map(\.id), standard.parameters.map(\.id))
+        XCTAssertEqual(decoded.parameters.filter { $0.id != 24 }, standard.parameters.filter { $0.id != 24 })
+        let original = try XCTUnwrap(standard.parameters.first { $0.id == 24 })
+        let wireless = try XCTUnwrap(decoded.parameters.first { $0.id == 24 })
+        XCTAssertEqual(try IAP2Parameter.parse(original.value).map(\.id), [0, 1, 2, 4])
+        XCTAssertEqual(wireless.value, original.value + Data([0, 4, 0, 5]))
+    }
+
+    func testPhoneThemeAssetsAvailability() throws {
+        func availability(_ value: [UInt8]) throws -> IAP2Message {
+            let flag = try IAP2Parameter(id: 0, value: Data(value)).encoded()
+            return try IAP2Message.parse(IAP2Message(id: 0x4300, parameters: [.init(id: 2, value: flag)]).encoded())
+        }
+        XCTAssertEqual(AccessoryMessages.themeAssetsAvailable(in: try availability([1])), true)
+        XCTAssertEqual(AccessoryMessages.themeAssetsAvailable(in: try availability([0])), false)
+        let invalidFlags: [[UInt8]] = [[], [2], [1, 0]]
+        for invalid in invalidFlags {
+            XCTAssertNil(AccessoryMessages.themeAssetsAvailable(in: try availability(invalid)))
+        }
+        let wirelessOnly = IAP2Message(id: 0x4300, parameters: [.init(id: 1, value: Data([0, 5, 0, 0, 1]))])
+        XCTAssertNil(AccessoryMessages.themeAssetsAvailable(in: wirelessOnly))
+        let truncated = IAP2Message(id: 0x4300, parameters: [.init(id: 2, value: Data([0, 5]))])
+        XCTAssertNil(AccessoryMessages.themeAssetsAvailable(in: truncated))
+    }
+
+    func testBluetoothUltraPairingChangesOnlyTheTwoCapabilityBooleans() throws {
+        let deviceID = "02:03:04:05:06:07"
+        var standard = AccessoryMessages.bluetoothIdentification(name: "Test", deviceID: deviceID)
+        var experiment = AccessoryMessages.bluetoothIdentification(name: "Test", deviceID: deviceID, ultraPairing: true)
+        for key in ["supportsEnhancedIntegration", "supportsThemeAssets"] {
+            guard case .bool(false)? = standard.removeValue(forKey: key),
+                  case .bool(true)? = experiment.removeValue(forKey: key) else {
+                return XCTFail("Incorrect capability value for \(key)")
+            }
+        }
+        XCTAssertEqual(try OPACK.encode(.dictionary(standard)), try OPACK.encode(.dictionary(experiment)))
+    }
 }

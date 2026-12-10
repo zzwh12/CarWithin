@@ -21,7 +21,7 @@ public enum AccessoryMessages {
     private static func group(_ id: UInt16, _ values: [IAP2Parameter]) throws -> IAP2Parameter {
         IAP2Parameter(id: id, value: try values.reduce(into: Data()) { $0.append(try $1.encoded()) })
     }
-    public static func identification(name: String, deviceID: String) throws -> IAP2Message {
+    public static func identification(name: String, deviceID: String, ultraPairing: Bool = false) throws -> IAP2Message {
         let mac = deviceID.split(separator: ":").compactMap { UInt8($0, radix: 16) }
         guard mac.count == 6 else { throw ProtocolError.malformed("accessory device ID") }
         var fields = [string(0, name), string(1, "CP-Receiver-1"), string(2, "OEM"), string(3, "SN000001"),
@@ -33,10 +33,34 @@ public enum AccessoryMessages {
             IAP2Parameter(id: 2, value: Data()), IAP2Parameter(id: 3, value: Data([1])), IAP2Parameter(id: 4, value: Data())]))
         fields.append(try group(17, [IAP2Parameter(id: 0, value: Data([0, 2])), string(1, "Bluetooth"),
             IAP2Parameter(id: 2, value: Data()), IAP2Parameter(id: 3, value: Data(mac))]))
-        fields.append(try group(24, [IAP2Parameter(id: 0, value: Data([0, 3])), string(1, "WiFiCarPlay"),
-            IAP2Parameter(id: 2, value: Data()), IAP2Parameter(id: 4, value: Data())]))
+        var wireless = [IAP2Parameter(id: 0, value: Data([0, 3])), string(1, "WiFiCarPlay"),
+            IAP2Parameter(id: 2, value: Data()), IAP2Parameter(id: 4, value: Data())]
+        if ultraPairing {
+            // TransportSupportsThemeAssets is a presence flag on the wireless CarPlay transport.
+            wireless.append(IAP2Parameter(id: 5, value: Data()))
+        }
+        fields.append(try group(24, wireless))
         return IAP2Message(id: 0x1d01, parameters: fields)
     }
+
+    /// In CarPlayAvailability the iPhone can report theme assets in group 2, field 0 (one byte).
+    public static func themeAssetsAvailable(in message: IAP2Message) -> Bool? {
+        guard message.id == 0x4300, let group = message.parameters.first(where: { $0.id == 2 }),
+              let fields = try? IAP2Parameter.parse(group.value),
+              let flag = fields.first(where: { $0.id == 0 })?.value,
+              flag.count == 1, let byte = flag.first, byte <= 1 else { return nil }
+        return byte == 1
+    }
+
+    public static func bluetoothIdentification(name: String, deviceID: String, ultraPairing: Bool = false) -> [String: OPACKValue] {
+        [
+            "displayName": .string(name), "modelName": .string("TDS Car Kit"),
+            "PPID": .string("TDS_CAR_KIT-0001"), "authSerial": .data(Data(deviceID.utf8.prefix(16))),
+            "accessoryProtocols": .array([]), "supportsWired": .bool(false), "supportsOOBPairing": .bool(false),
+            "supportsEnhancedIntegration": .bool(ultraPairing), "supportsThemeAssets": .bool(ultraPairing)
+        ]
+    }
+
     public static func startSession(address: String, port: UInt16, deviceID: String, wifi: WiFi? = nil) throws -> IAP2Message {
         // sendCarPlayStartSessionManual calls appendU32TLV for parameter 2.
         let portBytes = Data([0, 0, UInt8(truncatingIfNeeded: port >> 8), UInt8(truncatingIfNeeded: port)])
