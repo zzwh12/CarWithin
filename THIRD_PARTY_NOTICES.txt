@@ -21,10 +21,6 @@ PairSetup.swift adapts PlayPort PairSetup.kt and Srp6a.kt under GPL-3.0-or-later
 ScreenStream.swift, CarPlayMediaSession.swift, CarPlayInfo.swift and MediaTiming
 adapt PlayPort screen, event, clock, capability and HID layouts under GPL-3.0-or-later.
 
-The experimental wireless theme-assets flag and the phone's availability field
-follow DiPlay v0.2.22 (GPL-3.0), Iap2IdentificationClient.kt and Iap2Messages.kt.
-https://github.com/shihabal3amri/DiPlay/tree/v0.2.22/shared/src/main/java/com/shilapi/xcertplay
-
 AudioStream.swift and CarPlayAudio.swift adapt PlayPort AudioStream/PCM wire
 formats under GPL-3.0-or-later; playback uses native AVFoundation.
 

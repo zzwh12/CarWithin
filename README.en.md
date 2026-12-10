@@ -81,8 +81,6 @@ Enter Wi-Fi credentials and go back to save them automatically. Enable the open-
 
 Some connection settings are locked while CarPlay is running; stop the session before editing them. Appearance, driving side, and audio are available on the settings home page. Logs are under Diagnostics and experiments; versions and updates are under About.
 
-To test whether your iPhone offers CarPlay Ultra during pairing, stop CarPlay, turn on **Try CarPlay Ultra Pairing** under **Settings → Diagnostics & Experiments**, and reconnect with your iPhone unlocked. The switch defaults to off. For same-device connections, **Logs** records the outgoing theme-assets declaration and the availability reported by the iPhone. Watch the iPhone screen for the pairing prompt.
-
 ## Other output methods
 
 - **Wireless CarLife.** For compatible head units, connect the head unit and iPhone to the same Wi-Fi. Select CarLife in CarWithin, open CarLife on the head unit, then start CarPlay. CarWithin can discover the head unit or use an IP address you enter. CarLife carries video and touch input, with H.264 up to 1080p at 30 FPS. Audio can play through the head unit's Bluetooth connection. If scrolling lags, check the CarLife video entry in diagnostics for the frame submission rate, peak pending writes, and congestion events over the last five seconds.

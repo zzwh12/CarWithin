@@ -136,26 +136,14 @@ final class SameDeviceProbe {
             try send(IAP2Message(id: 0xaa03, parameters: [IAP2Parameter(id: 0, value: identity.sign(challenge: challenge))]))
         case 0xaa04: finish(CWL("iOS 拒绝了配件认证（0xAA04）"))
         case 0xaa05: authenticated = true; stage(CWL("iOS 已接受配件认证"))
-        case 0x1d00:
-            try send(AccessoryMessages.identification(name: configuration.name, deviceID: configuration.deviceID,
-                ultraPairing: configuration.ultraPairing))
-            if configuration.ultraPairing {
-                onLog?(CWL("CarPlay Ultra 实验已在无线配件识别中声明主题资源（0x1D01）。"))
-            }
+        case 0x1d00: try send(AccessoryMessages.identification(name: configuration.name, deviceID: configuration.deviceID))
         case 0x1d02: identified = true; stage(CWL("iOS 已接受配件识别，正在等待 CarPlay 可用通知"))
         case 0x1d03:
             let rejected = message.parameters.map { String(format: "%04X:%@", $0.id, $0.value.prefix(32).map { String(format: "%02X", $0) }.joined()) }.joined(separator: ",")
             finish(CWL("iOS 拒绝了配件识别（0x1D03）：{1}", [String(describing: rejected)]))
         case 0x4300:
             guard authenticated, identified else { throw ProtocolError.malformed(CWL("认证或识别完成前收到 CarPlay 可用通知")) }
-            if configuration.ultraPairing {
-                switch AccessoryMessages.themeAssetsAvailable(in: message) {
-                case true?: onLog?(CWL("CarPlay Ultra 实验中，iPhone 报告主题资源可用（0x4300）。"))
-                case false?: onLog?(CWL("CarPlay Ultra 实验中，iPhone 报告主题资源不可用（0x4300）。"))
-                case nil: onLog?(CWL("CarPlay Ultra 实验中，iPhone 未提供有效的主题资源状态（0x4300）。"))
-                }
-            }
-            for group in message.parameters where group.id == 0 || group.id == 1 {
+            for group in message.parameters {
                 let nested = try IAP2Parameter.parse(group.value)
                 if let value = nested.first(where: { $0.id == 0 })?.value.first {
                     onLog?(CWL("CarPlay 可用传输 {1}：{2}", [String(describing: group.id), String(describing: value)]))

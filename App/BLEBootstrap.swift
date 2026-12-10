@@ -107,11 +107,12 @@ final class BLEBootstrap: NSObject, CBPeripheralManagerDelegate, StreamDelegate 
     }
     private func sendIdentification() {
         guard let configuration else { return }
-        if configuration.ultraPairing {
-            onLog?(CWL("CarPlay Ultra 实验正在通过蓝牙声明增强集成和主题资源。"))
-        }
-        send(type: 1, dictionary: AccessoryMessages.bluetoothIdentification(name: configuration.name,
-            deviceID: configuration.deviceID, ultraPairing: configuration.ultraPairing))
+        send(type: 1, dictionary: [
+            "displayName": .string(configuration.name), "modelName": .string("TDS Car Kit"),
+            "PPID": .string("TDS_CAR_KIT-0001"), "authSerial": .data(Data(configuration.deviceID.utf8.prefix(16))),
+            "accessoryProtocols": .array([]), "supportsWired": .bool(false),
+            "supportsOOBPairing": .bool(false), "supportsEnhancedIntegration": .bool(false), "supportsThemeAssets": .bool(false)
+        ])
     }
     private func sendStartSession() {
         guard let configuration else { return }

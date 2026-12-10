@@ -172,8 +172,6 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
     private let browserViewersLabel = UILabel()
     private let browserCopyButton = UIButton(type: .system)
     private let bluetoothSetupSwitch = UISwitch()
-    private let ultraPairingSwitch = UISwitch()
-    private static let ultraPairingKey = "experimentalCarPlayUltraPairing"
     private var needsNetworkDetails: Bool { modeControl.selectedSegmentIndex != 0 || bluetoothSetupSwitch.isOn }
     private let startButton = UIButton(type: .system)
     private let heading = UILabel()
@@ -1501,8 +1499,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
             }
             let config = ReceiverConfiguration(name: target.name, address: target.address,
                 ssid: ssid, password: password, port: target.port,
-                wifiChannel: channel, audioEnabled: false, videoOutputPort: nil, deviceID: target.deviceID,
-                ultraPairing: ultraPairingSwitch.isOn)
+                wifiChannel: channel, audioEnabled: false, videoOutputPort: nil, deviceID: target.deviceID)
             do { try config.validate(requiresLocalAddress: false) } catch {
                 throw failure(error.localizedDescription, settings: .connection)
             }
@@ -1520,7 +1517,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
             var config = ReceiverConfiguration(name: nameField.text ?? "CarWithin", address: address,
                 ssid: ssid, password: password, wifiChannel: channel, audioEnabled: soundOutput != .phone,
                 videoOutputPort: outputPort, secureVideoOutputPort: httpsPort,
-                deviceID: ReceiverConfiguration.persistentDeviceID(), ultraPairing: ultraPairingSwitch.isOn)
+                deviceID: ReceiverConfiguration.persistentDeviceID())
             if !restartingAutomatically { autoRestarts = 0; lightLevel = 0; reportedScreen = nil; primaryViewer = nil }
             configureDisplay(&config)
             do { try config.validate() } catch {
@@ -1557,7 +1554,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         var config = ReceiverConfiguration(name: nameField.text ?? "CarWithin", address: ipField.text ?? "",
             ssid: ssid, password: password, wifiChannel: channel, audioEnabled: soundOutput != .phone,
             videoOutputPort: outputPort, secureVideoOutputPort: httpsPort,
-            deviceID: ReceiverConfiguration.persistentDeviceID(), ultraPairing: ultraPairingSwitch.isOn)
+            deviceID: ReceiverConfiguration.persistentDeviceID())
         configureDisplay(&config)
         do { try config.validate(requiresWiFiCredentials: needsNetworkDetails) } catch {
             throw failure(error.localizedDescription, settings: config.ssid.isEmpty ? .wifi : .connection)
@@ -1767,7 +1764,6 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         [autoRestartSwitch, showTouchesSwitch, carButtonSwitch].forEach { $0.isEnabled = value }
         driveControl.isEnabled = value
         bluetoothSetupSwitch.isEnabled = value
-        ultraPairingSwitch.isEnabled = value
         transportProbeButton.isEnabled = value
         headUnitOutput.isEnabled = value
         carLifeAddressField.isEnabled = value
@@ -1959,8 +1955,6 @@ extension ReceiverViewController {
     /// settings pages; the rest of this controller reads them directly.
     fileprivate func configureSettingsControls() {
         let defaults = UserDefaults.standard
-        ultraPairingSwitch.isOn = defaults.bool(forKey: Self.ultraPairingKey)
-        ultraPairingSwitch.addTarget(self, action: #selector(ultraPairingChanged(_:)), for: .valueChanged)
         if !defaults.bool(forKey: "didApplyLeftHandDefaultV2") {
             defaults.set(false, forKey: "rightHandDrive"); defaults.set(true, forKey: "didApplyLeftHandDefaultV2")
         }
@@ -3060,19 +3054,12 @@ extension ReceiverViewController {
         return controller
     }
 
-    @objc private func ultraPairingChanged(_ sender: UISwitch) {
-        UserDefaults.standard.set(sender.isOn, forKey: Self.ultraPairingKey)
-    }
-
     private func experimentSections() -> [SettingsSection] {
         var sections = [SettingsSection(CWL("实验性功能"), footer: CWL("检查这台 iPhone 是否允许 App 发布本机 iAP2 配件端点（本机 CarPlay 的前提）。CarPlay 运行中不能测试。"), [
             .action(CWL("测试本机传输能力"), icon: ("checkmark.shield.fill", .systemPink), detail: { [unowned self] in self.statusLabel.text }) { [unowned self] in
                 self.testSameDeviceTransport()
             }
         ])]
-        sections.append(SettingsSection(footer: CWL("下次连接时声明主题资源能力，尝试让 iPhone 显示 CarPlay Ultra 配对选项。请解锁 iPhone 观察系统提示。"), [
-            .control(CWL("尝试 CarPlay Ultra 配对"), icon: ("car.2.fill", .systemIndigo), ultraPairingSwitch)
-        ]))
         if UIDevice.current.userInterfaceIdiom == .pad {
             sections.append(SettingsSection(CWL("iPad 模式"), footer: CWL("接收其他 iPhone 的 CarPlay，或把这台设备的 CarPlay 投送到另一台 iPad。"), [.view(modeControl)]))
             if modeControl.selectedSegmentIndex == 0 {
