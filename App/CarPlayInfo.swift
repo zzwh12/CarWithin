@@ -25,7 +25,7 @@ enum CarPlayInfo {
         return ((clamped - 30) + 2) / 5 * 5 + 30
     }
 
-    static func build(_ config: ReceiverConfiguration) -> [String: Any] {
+    static func build(_ config: ReceiverConfiguration, negotiated: UltraDisplayProfile? = nil) -> [String: Any] {
         let area: [String: Any] = ["widthPixels": config.width, "heightPixels": config.height, "originXPixels": 0, "originYPixels": 0]
         var view = area; var safe = area; safe["drawUIOutsideSafeArea"] = true; view["safeArea"] = safe
         let widthPhysical = config.widthPhysicalMM
@@ -55,6 +55,14 @@ enum CarPlayInfo {
             "keepAliveLowPower": false, "keepAliveSendStatsAsBody": false, "modes": modes,
             "extendedFeatures": ["vocoderInfo", "enhancedRequestCarUI"],
             "displays": [display], "hidDevices": hidDevices]
+        if config.ultraPairing && config.ultraDashboard {
+            let displays = (negotiated?.cluster ?? true) ? [display, UltraDisplayProfile.display] : [display]
+            info["displays"] = displays
+            if negotiated?.climate == true {
+                info["displayPanels"] = UltraDisplayProfile.panels(displays)
+                info["vehicleStateProtocolInfo"] = UltraVehicleState.info
+            }
+        }
         if config.videoCodec == .h265 { info["hevcInfo"] = [String: Any]() }
         if let icon = config.oemIconPNG, let size = vehicleButtonSize(in: config) {
             // The car button on the CarPlay home screen; tapping it sends requestUI.

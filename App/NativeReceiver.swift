@@ -57,6 +57,14 @@ final class NativeReceiver {
     private var generation = UUID()
     private var airPlayIdentity: AirPlayCredentials?
     private let videoOutput = VideoOutputServer()
+    private weak var dashboardSession: UltraMediaSession?
+    private var clusterVisible = false
+    private var clusterParameters = VideoParameterSets(codec: .h264)
+    private var clusterNeedsKeyframe = true
+    private let clusterSlots = DispatchSemaphore(value: 4)
+    var onClusterVideo: ((Data, VideoCodec) -> Void)?
+    var onClusterReset: (() -> Void)?
+    var onUltraStatus: ((UltraDashboardStatus?) -> Void)?
     private let carLife = CarLifeOutput()
     private let pxcVideoOutput = PXCH264Output()
     var onCarbitState: ((String) -> Void)?
@@ -90,6 +98,7 @@ final class NativeReceiver {
             }
             self.videoOutput.onState = { [weak self] in self?.onVideoOutputState?($0) }
             self.videoOutput.onKeyframeRequest = { [weak self] in self?.requestKeyFrame(reason: $0) }
+            self.videoOutput.onClusterKeyframe = { [weak self] in self?.requestClusterKeyframe() }
             self.displaySize = (configuration.width, configuration.height)
             self.videoOutput.onTouches = { [weak self] source, points in self?.touches(source: source, points) }
             self.videoOutput.onControl = { [weak self] in self?.press($0) }
@@ -130,7 +139,8 @@ final class NativeReceiver {
                                        width: configuration.width, height: configuration.height, fps: configuration.maxFPS,
                                        performance: configuration.browserPerformance, showTouches: configuration.showTouches,
                                        preferredViewer: preferredViewer, browserAudio: configuration.browserAudio,
-                                       airPlayStreamID: configuration.airPlayStreamID, airPlayAddress: configuration.address)
+                                       airPlayStreamID: configuration.airPlayStreamID, airPlayAddress: configuration.address,
+                                       clusterEnabled: configuration.ultraPairing && configuration.ultraDashboard)
             }
             do { self.airPlayIdentity = advertise ? try AirPlayCredentials() : nil }
             catch { self.fail(CWL("AirPlay 身份创建失败：{1}", [String(describing: error.localizedDescription)])); return }
@@ -228,6 +238,56 @@ final class NativeReceiver {
         queue.async { [weak self] in self?.pxcVideoOutput.requestCarbitTestPicture() }
     }
     private var activeMedia: CarPlayMediaSession? { sessions.values.first(where: { $0.media != nil })?.media }
+
+    func setClusterPreview(_ visible: Bool) {
+        queue.async { [weak self] in
+            guard let self else { return }
+            self.clusterVisible = visible; self.clusterNeedsKeyframe = true
+            if visible { self.dashboardSession?.requestKeyframe() }
+        }
+    }
+    func requestClusterKeyframe() {
+        queue.async { [weak self] in self?.dashboardSession?.requestKeyframe() }
+    }
+    func setSimulatedClimate(_ control: UltraVehicleState.Control, value: Any) {
+        queue.async { [weak self] in self?.dashboardSession?.setClimate(control, value: value) }
+    }
+    private func attachDashboard(_ session: UltraMediaSession, browser: Bool) {
+        guard dashboardSession == nil else { return }
+        dashboardSession = session
+        session.onStatus = { [weak self, weak session] status in
+            guard let self, let session, self.dashboardSession === session else { return }
+            if status == nil { self.dashboardSession = nil }
+            DispatchQueue.main.async { [weak self] in self?.onUltraStatus?(status) }
+        }
+        session.onResetVideo = { [weak self] in
+            guard let self else { return }
+            self.clusterParameters = VideoParameterSets(codec: .h264); self.clusterNeedsKeyframe = true
+            if browser { self.videoOutput.resetCluster() }
+            DispatchQueue.main.async { [weak self] in self?.onClusterReset?() }
+        }
+        session.onVideo = { [weak self] data, codec in
+            guard let self else { return }
+            if browser { self.videoOutput.appendCluster(data, codec: codec) }
+            guard let units = try? AnnexB.units(in: data) else { return }
+            if self.clusterParameters.codec != codec {
+                self.clusterParameters = VideoParameterSets(codec: codec); self.clusterNeedsKeyframe = true
+            }
+            for unit in units where self.clusterParameters.absorb(unit) { self.clusterNeedsKeyframe = true }
+            guard self.clusterVisible else { return }
+            let sync = self.clusterNeedsKeyframe
+            if sync, !units.contains(where: codec.isRandomAccess) { return }
+            guard self.clusterSlots.wait(timeout: .now()) == .success else {
+                self.clusterNeedsKeyframe = true; self.dashboardSession?.requestKeyframe(); return
+            }
+            self.clusterNeedsKeyframe = false
+            let prefix = sync ? self.clusterParameters.ordered.reduce(into: Data()) { $0.append(contentsOf: [0,0,0,1]); $0.append($1) } : Data()
+            DispatchQueue.main.async { [weak self, slots = self.clusterSlots] in
+                defer { slots.signal() }
+                self?.onClusterVideo?(prefix.isEmpty ? data : prefix + data, codec)
+            }
+        }
+    }
     /// All fingers currently held by `source` (normalized 0…1); an empty list releases them.
     func touches(source: String, _ points: [TouchPoint], generation: UUID? = nil) {
         queue.async { [weak self] in
@@ -394,7 +454,11 @@ final class NativeReceiver {
             }
             if state.media == nil {
                 let media = CarPlayMediaSession(queue: queue, secret: secret, peerAddress: state.peerAddress,
-                                                audioEnabled: configuration.audioEnabled, hevc: configuration.videoCodec == .h265)
+                                                audioEnabled: configuration.audioEnabled, hevc: configuration.videoCodec == .h265,
+                                                ultraEnabled: configuration.ultraPairing && configuration.ultraDashboard)
+                media.onUltraReady = { [weak self] session in
+                    self?.attachDashboard(session, browser: configuration.videoOutputPort != nil && configuration.airPlayStreamID == nil)
+                }
                 media.onLog = { [weak self] in self?.log($0) }
                 media.onEventReady = { [weak self] in self?.sendKeyFrameRequest() }
                 if configuration.browserAudio {
@@ -468,7 +532,7 @@ final class NativeReceiver {
             guard state.cipher == nil, let verify = state.verify else { throw ProtocolError.malformed(CWL("pair-verify 不可用")) }
             return RTSPResponse(body: try verify.handle(request.body), contentType: "application/pairing+tlv8")
         case ("GET", "/info"), ("POST", "/info"):
-            let info = CarPlayInfo.build(configuration)
+            let info = CarPlayInfo.build(configuration, negotiated: state.media?.ultra?.profile)
             return RTSPResponse(body: try PropertyListSerialization.data(fromPropertyList: info, format: .binary, options: 0),
                                 contentType: "application/x-apple-binary-plist")
         case ("POST", "/auth-setup"):

@@ -174,6 +174,10 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
     private let bluetoothSetupSwitch = UISwitch()
     private let ultraPairingSwitch = UISwitch()
     private static let ultraPairingKey = "experimentalCarPlayUltraPairing"
+    private let ultraDashboardSwitch = UISwitch()
+    private static let ultraDashboardKey = "experimentalUltraDashboardAndClimate"
+    private weak var dashboardPage: UltraDashboardController?
+    private var dashboardStatus: UltraDashboardStatus?
     private var needsNetworkDetails: Bool { modeControl.selectedSegmentIndex != 0 || bluetoothSetupSwitch.isOn }
     private let startButton = UIButton(type: .system)
     private let heading = UILabel()
@@ -562,6 +566,15 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
                 self.log(CWL("视频显示失败：{1}", [String(describing: error.localizedDescription)]))
             }
         }
+        receiver.onUltraStatus = { [weak self] status in
+            self?.dashboardStatus = status; self?.dashboardPage?.status = status
+        }
+        receiver.onClusterVideo = { [weak self] data, codec in
+            guard let self, let page = self.dashboardPage, page.viewIfLoaded?.window != nil else { return }
+            do { try page.surface.enqueue(accessUnit: data, codec: codec) }
+            catch { self.log(CWL("仪表视频读取失败：{1}", [error.localizedDescription])); self.receiver.requestClusterKeyframe() }
+        }
+        receiver.onClusterReset = { [weak self] in self?.dashboardPage?.surface.reset() }
         antBMS.onLog = { [weak self] in self?.log($0) }
         antBMS.attach(to: videoSurface)
         videoSurface.onLog = { [weak self] in self?.log($0) }
@@ -1048,6 +1061,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         return CGFloat(plan.height) / CGFloat(plan.width)
     }
     private func configureDisplay(_ config: inout ReceiverConfiguration) {
+        config.ultraDashboard = config.ultraPairing && ultraDashboardSwitch.isOn
         let screen = targetScreen
         let plan = planDisplay(for: screen)
         config.rightHandDrive = driveControl.selectedSegmentIndex == 1
@@ -1768,6 +1782,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         driveControl.isEnabled = value
         bluetoothSetupSwitch.isEnabled = value
         ultraPairingSwitch.isEnabled = value
+        ultraDashboardSwitch.isEnabled = value && ultraPairingSwitch.isOn
         transportProbeButton.isEnabled = value
         headUnitOutput.isEnabled = value
         carLifeAddressField.isEnabled = value
@@ -1961,6 +1976,9 @@ extension ReceiverViewController {
         let defaults = UserDefaults.standard
         ultraPairingSwitch.isOn = defaults.bool(forKey: Self.ultraPairingKey)
         ultraPairingSwitch.addTarget(self, action: #selector(ultraPairingChanged(_:)), for: .valueChanged)
+        ultraDashboardSwitch.isOn = defaults.bool(forKey: Self.ultraDashboardKey)
+        ultraDashboardSwitch.isEnabled = ultraPairingSwitch.isOn
+        ultraDashboardSwitch.addTarget(self, action: #selector(ultraDashboardChanged(_:)), for: .valueChanged)
         if !defaults.bool(forKey: "didApplyLeftHandDefaultV2") {
             defaults.set(false, forKey: "rightHandDrive"); defaults.set(true, forKey: "didApplyLeftHandDefaultV2")
         }
@@ -3062,6 +3080,25 @@ extension ReceiverViewController {
 
     @objc private func ultraPairingChanged(_ sender: UISwitch) {
         UserDefaults.standard.set(sender.isOn, forKey: Self.ultraPairingKey)
+        ultraDashboardSwitch.isEnabled = sender.isOn
+        reloadVisibleSettings()
+    }
+
+    @objc private func ultraDashboardChanged(_ sender: UISwitch) {
+        UserDefaults.standard.set(sender.isOn, forKey: Self.ultraDashboardKey)
+        reloadVisibleSettings()
+    }
+
+    private func makeDashboardPage() -> UIViewController {
+        let page = UltraDashboardController()
+        page.status = dashboardStatus
+        if outputMode == .browser, videoOutputSwitch.isOn { page.browserURL = browserURL.map { $0 + "/cluster" } }
+        page.batteryReading = { [weak self] in self?.antBMS.dashboardReading }
+        page.onVisibility = { [weak self] visible in self?.receiver.setClusterPreview(visible) }
+        page.onClimate = { [weak self] control, value in self?.receiver.setSimulatedClimate(control, value: value) }
+        page.surface.onKeyframeNeeded = { [weak self] _ in self?.receiver.requestClusterKeyframe() }
+        dashboardPage = page
+        return page
     }
 
     private func experimentSections() -> [SettingsSection] {
@@ -3073,6 +3110,13 @@ extension ReceiverViewController {
         sections.append(SettingsSection(footer: CWL("下次连接时声明主题资源能力，尝试让 iPhone 显示 CarPlay Ultra 配对选项。请解锁 iPhone 观察系统提示。"), [
             .control(CWL("尝试 CarPlay Ultra 配对"), icon: ("car.2.fill", .systemIndigo), ultraPairingSwitch)
         ]))
+        if ultraPairingSwitch.isOn {
+            var rows: [SettingsRow] = [.control(CWL("仪表副屏与模拟空调"), icon: ("gauge.medium", .systemTeal), ultraDashboardSwitch)]
+            if ultraDashboardSwitch.isOn {
+                rows.append(.page(CWL("Ultra 仪表盘"), icon: ("rectangle.on.rectangle", .systemIndigo)) { [unowned self] in self.makeDashboardPage() })
+            }
+            sections.append(SettingsSection(footer: CWL("重新连接后，可在仪表盘查看 iPhone 副屏并测试空调双向读写。空调状态仅在本次连接内模拟。"), rows))
+        }
         if UIDevice.current.userInterfaceIdiom == .pad {
             sections.append(SettingsSection(CWL("iPad 模式"), footer: CWL("接收其他 iPhone 的 CarPlay，或把这台设备的 CarPlay 投送到另一台 iPad。"), [.view(modeControl)]))
             if modeControl.selectedSegmentIndex == 0 {
@@ -3107,7 +3151,7 @@ extension ReceiverViewController {
         page(CWL("关于")) { [unowned self] in
             [
                 SettingsSection([.view(self.aboutIdentityCard())]),
-                SettingsSection(footer: "Copyright © 2026 xmz28", self.aboutLinks())
+                SettingsSection(footer: "Copyright © 2026 xmz28\nBased on LIVI by Lasse Heitgres (https://github.com/f-io/LIVI)", self.aboutLinks())
             ]
         }
     }

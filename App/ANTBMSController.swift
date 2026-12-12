@@ -9,6 +9,7 @@ final class ANTBMSController: NSObject {
     private weak var rootPage: SettingsPageController?
     private var lastSelectedID: UUID?
     private let bmsClient = ANTBMSClient()
+    var dashboardReading: ANTBMSReading? { bmsEnabledSwitch.isOn ? bmsClient.freshReading : nil }
     private let bmsOverlay = BMSOverlayPresenter()
     private let bmsEnabledSwitch = UISwitch()
     private let bmsPosition = ChoiceMenu(items: ANTBMSCardConfiguration.Position.allCases.map(\.title))

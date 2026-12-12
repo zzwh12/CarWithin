@@ -2,7 +2,7 @@ name: Build iOS IPA
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
   workflow_dispatch:
 
 permissions:
@@ -26,7 +26,11 @@ jobs:
 
       - name: Test projection protocol
         run: |
-          swift test --filter 'AccessoryMessagesTests|HeadUnitOutputTests'
+          swift test --filter 'AccessoryMessagesTests|HeadUnitOutputTests|UltraProtocolTests'
+          xcrun swiftc -parse-as-library -swift-version 5 \
+            Sources/TDSCarKitCore/{Binary,Localization,Pairing,VideoCodec,AnnexB,ScreenStream,VehicleOPACK,VehicleDataStream,UltraDisplayProfile,UltraVehicleState}.swift \
+            App/{MediaSockets,UltraMediaSession,UltraVehicleChannel}.swift Tools/UltraSessionSmoke.swift -o "$RUNNER_TEMP/ultra-smoke"
+          "$RUNNER_TEMP/ultra-smoke"
           python3 Tools/verify_legacy62.py
           bash Tools/test_carlife_discovery.sh
           bash Tools/test_airplay_hls.sh

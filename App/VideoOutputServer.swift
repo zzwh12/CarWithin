@@ -108,6 +108,8 @@ final class VideoOutputServer {
     private var showTouches = false
     private var browserAudio = false
     private var hls: CarPlayHLS?
+    private var cluster: UltraClusterHLS?
+    var onClusterKeyframe: (() -> Void)?
     private var hlsKeyframeTimer: DispatchSourceTimer?
     #if DEBUG
     private var airPlayRequestDiagnostics = Set<String>()
@@ -119,18 +121,31 @@ final class VideoOutputServer {
 
     func start(port: UInt16, securePort: UInt16? = nil, width: Int, height: Int, fps: Int,
                performance: BrowserPerformance = .auto, showTouches: Bool = false, preferredViewer: UUID? = nil,
-               browserAudio: Bool = false, airPlayStreamID: UUID? = nil, airPlayAddress: String? = nil) {
+               browserAudio: Bool = false, airPlayStreamID: UUID? = nil, airPlayAddress: String? = nil,
+               clusterEnabled: Bool = false) {
         queue.async { [weak self] in
             self?.performance = performance; self?.showTouches = showTouches
             self?.startOnQueue(port: port, securePort: securePort, width: width, height: height, fps: fps,
                                preferredViewer: preferredViewer, browserAudio: browserAudio, airPlayStreamID: airPlayStreamID,
                                airPlayAddress: airPlayAddress)
+            if clusterEnabled, airPlayStreamID == nil { self?.configureCluster() }
         }
     }
 
     func append(_ accessUnit: Data, codec: VideoCodec) {
         guard !accessUnit.isEmpty else { return }
         queue.async { [weak self] in self?.appendOnQueue(accessUnit, codec: codec) }
+    }
+
+    private func configureCluster() {
+        cluster = UltraClusterHLS()
+        cluster?.onKeyframe = { [weak self] in self?.onClusterKeyframe?() }
+    }
+    func resetCluster() {
+        queue.async { [weak self] in if self?.cluster != nil { self?.configureCluster() } }
+    }
+    func appendCluster(_ data: Data, codec: VideoCodec) {
+        queue.async { [weak self] in self?.cluster?.append(data, codec: codec) }
     }
 
     func appendAudio(_ buffer: AVAudioPCMBuffer, stream: Int, stamp: UInt64) {
@@ -309,6 +324,12 @@ final class VideoOutputServer {
             headers[String(line[..<colon]).lowercased()] = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
         }
         client.buffer.removeAll(keepingCapacity: false)
+        if let resource = cluster?.resource(path) {
+            sendHTTP(status: resource.status, contentType: resource.type, body: resource.body, to: client.connection) { [weak self, weak client] in
+                guard let self, let client else { return }; self.close(client, reason: nil)
+            }
+            return
+        }
         if let hls {
             let resource = hls.resource(at: path)
             #if DEBUG
@@ -743,7 +764,7 @@ final class VideoOutputServer {
         hlsKeyframeTimer?.cancel(); hlsKeyframeTimer = nil
         generation = UUID(); listener?.cancel(); listener = nil
         secureListener?.cancel(); secureListener = nil; securePort = nil
-        httpsRoot = nil; hls = nil; browserAudio = false
+        httpsRoot = nil; hls = nil; cluster = nil; browserAudio = false
         #if DEBUG
         airPlayRequestDiagnostics.removeAll()
         #endif

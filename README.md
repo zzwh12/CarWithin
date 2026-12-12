@@ -84,6 +84,10 @@ CarPlay 运行中部分连接设置会锁定，停止后再修改。CarPlay 外�
 
 要测试 iPhone 是否会在配对时显示 CarPlay Ultra 选项，先停止 CarPlay，在「设置 → 诊断与实验」打开「尝试 CarPlay Ultra 配对」，解锁 iPhone 后重新连接。此开关默认关闭。「日志」会记录本机连接发送的主题资源声明和 iPhone 回报的可用状态。是否弹窗请以 iPhone 屏幕为准。
 
+在 dev 实验版上，同时打开「仪表副屏与模拟空调」，重新连接，再进入同一页的「Ultra 仪表盘」。这里显示 iPhone 的独立导航副屏、可选的 ANT 电池实时读数，以及模拟空调的电源、目标温度与风量。开启浏览器输出时，Safari 可通过接收地址加 `/cluster` 查看副屏。要测双向状态，在 CarPlay 空调面板调整温度后查看 CarWithin 的读数，再从 CarWithin 改回并观察 iPhone。连接结束后模拟状态清零。
+
+Based on LIVI by Lasse Heitgres (https://github.com/f-io/LIVI)
+
 ## 其他输出方式
 
 - **无线 CarLife。** 适用于兼容无线 CarLife 的车机。让车机与 iPhone 连到同一 Wi-Fi，在 CarWithin 选择 CarLife，再打开车机上的 CarLife，最后启动本机 CarPlay。车机 IP 可手动填写，留空时自动发现。画面与触控走 CarLife，声音可以走车机蓝牙。输出最高为 H.264、1080p、30 FPS。滑动时若画面滞后，可在诊断日志中查看「CarLife 视频提交」一行，里面记录了最近约 5 秒的提交帧率、待写队列峰值和积压次数。

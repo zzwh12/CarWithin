@@ -85,3 +85,8 @@ SOFTWARE.
 ANT BMS framing and field layout adapt lswlc33/maibms, copyright (c) 2026 lswlc33,
 under the MIT License: https://github.com/lswlc33/maibms
 The complete notice is in App/ANTBMS-LICENSE.txt and is bundled with the app.
+
+Experimental cluster display, vehicle-state data streams and OPACK interoperability:
+DiPlay v0.2.22 (https://github.com/shihabal3amri/DiPlay), Tarmac 49e4b6e (https://github.com/Altair571/tarmac).
+Based on LIVI by Lasse Heitgres (https://github.com/f-io/LIVI)
+LIVI 4a9739a, Copyright (C) 2025-2026 Lasse Heitgres, GPL-3.0-or-later, see LICENSES/GPL-3.0.txt.

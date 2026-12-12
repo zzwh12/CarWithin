@@ -1,6 +1,635 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "仪表副屏与模拟空调": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cluster Display & Simulated Climate"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仪表副屏与模拟空调"
+          }
+        }
+      }
+    },
+    "Ultra 仪表盘": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ultra Dashboard"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ultra 仪表盘"
+          }
+        }
+      }
+    },
+    "重新连接后，可在仪表盘查看 iPhone 副屏并测试空调双向读写。空调状态仅在本次连接内模拟。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reconnect to view the iPhone cluster and test climate reads and writes. Climate settings are simulated for this session."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新连接后，可在仪表盘查看 iPhone 副屏并测试空调双向读写。空调状态仅在本次连接内模拟。"
+          }
+        }
+      }
+    },
+    "模拟空调收到 iPhone 请求：{1}": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simulated climate received an iPhone request: {1}"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模拟空调收到 iPhone 请求：{1}"
+          }
+        }
+      }
+    },
+    "仪表副屏收到首个关键帧（{1}）": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "First cluster keyframe received ({1})"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仪表副屏收到首个关键帧（{1}）"
+          }
+        }
+      }
+    },
+    "仪表视频读取失败：{1}": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cluster video read failed: {1}"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仪表视频读取失败：{1}"
+          }
+        }
+      }
+    },
+    "仪表副屏 111 已分配端口 {1}": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cluster stream 111 is listening on port {1}"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仪表副屏 111 已分配端口 {1}"
+          }
+        }
+      }
+    },
+    "车辆状态通道读取失败：{1}": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vehicle state channel read failed: {1}"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "车辆状态通道读取失败：{1}"
+          }
+        }
+      }
+    },
+    "已分配模拟空调数据通道 {1}": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allocated simulated climate channel {1}"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已分配模拟空调数据通道 {1}"
+          }
+        }
+      }
+    },
+    "车辆状态通知失败：{1}": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vehicle state notification failed: {1}"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "车辆状态通知失败：{1}"
+          }
+        }
+      }
+    },
+    "已协商 Ultra 功能：{1}": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Negotiated Ultra features: {1}"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已协商 Ultra 功能：{1}"
+          }
+        }
+      }
+    },
+    "等待 iPhone 仪表副屏画面": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for iPhone cluster video"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待 iPhone 仪表副屏画面"
+          }
+        }
+      }
+    },
+    "请用支持 HLS 的浏览器打开，例如 Safari。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open this page in a browser with HLS support, such as Safari."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请用支持 HLS 的浏览器打开，例如 Safari。"
+          }
+        }
+      }
+    },
+    "复制 Safari 副屏地址": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy Safari Cluster URL"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复制 Safari 副屏地址"
+          }
+        }
+      }
+    },
+    "iPhone 仪表副屏": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone Cluster Display"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone 仪表副屏"
+          }
+        }
+      }
+    },
+    "驾驶席目标温度": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Driver target temperature"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "驾驶席目标温度"
+          }
+        }
+      }
+    },
+    "风量": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fan level"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "风量"
+          }
+        }
+      }
+    },
+    "模拟空调": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simulated Climate"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模拟空调"
+          }
+        }
+      }
+    },
+    "空调电源": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Climate power"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "空调电源"
+          }
+        }
+      }
+    },
+    "压缩机": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compressor"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "压缩机"
+          }
+        }
+      }
+    },
+    "驾驶席温控": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Driver temperature control"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "驾驶席温控"
+          }
+        }
+      }
+    },
+    "风机": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blower"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "风机"
+          }
+        }
+      }
+    },
+    "ANT 电池 · {1}% · {2} V": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ANT battery · {1}% · {2} V"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ANT 电池 · {1}% · {2} V"
+          }
+        }
+      }
+    },
+    "ANT 电池 · 暂无实时读数": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ANT battery · No live reading"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ANT 电池 · 暂无实时读数"
+          }
+        }
+      }
+    },
+    "本次连接未协商仪表副屏": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cluster display was not negotiated for this session"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本次连接未协商仪表副屏"
+          }
+        }
+      }
+    },
+    "已协商副屏，等待 iPhone 请求 111 视频流": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cluster negotiated. Waiting for iPhone to request stream 111"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已协商副屏，等待 iPhone 请求 111 视频流"
+          }
+        }
+      }
+    },
+    "iPhone 已请求副屏，等待视频连接": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone requested the cluster. Waiting for the video connection"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone 已请求副屏，等待视频连接"
+          }
+        }
+      }
+    },
+    "仪表副屏已连接，等待首个关键帧": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cluster connected. Waiting for the first keyframe"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仪表副屏已连接，等待首个关键帧"
+          }
+        }
+      }
+    },
+    "正在接收 iPhone 仪表副屏": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Receiving iPhone cluster video"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在接收 iPhone 仪表副屏"
+          }
+        }
+      }
+    },
+    "等待 CarPlay 会话": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for a CarPlay session"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待 CarPlay 会话"
+          }
+        }
+      }
+    },
+    "本次连接未协商车辆状态协议": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vehicle state was not negotiated for this session"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本次连接未协商车辆状态协议"
+          }
+        }
+      }
+    },
+    "已协商模拟空调，等待 iPhone 连接数据通道": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Climate negotiated. Waiting for iPhone to open the data channel"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已协商模拟空调，等待 iPhone 连接数据通道"
+          }
+        }
+      }
+    },
+    "iPhone 已连接模拟空调": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone connected to simulated climate"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone 已连接模拟空调"
+          }
+        }
+      }
+    },
+    "目标温度 · {1} °C": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Target temperature · {1} °C"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目标温度 · {1} °C"
+          }
+        }
+      }
+    },
+    "风量 · {1} / 7": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fan level · {1} / 7"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "风量 · {1} / 7"
+          }
+        }
+      }
+    },
+    "iPhone 写入请求 {1} 次 · 已发送状态通知 {2} 次": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone write requests: {1} · State notifications sent: {2}"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone 写入请求 {1} 次 · 已发送状态通知 {2} 次"
+          }
+        }
+      }
+    },
+    "最近请求：{1}": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Most recent request: {1}"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近请求：{1}"
+          }
+        }
+      }
+    },
     "\n下次启动：{1}×{2} · {3} FPS · {4}": {
       "extractionState": "manual",
       "localizations": {

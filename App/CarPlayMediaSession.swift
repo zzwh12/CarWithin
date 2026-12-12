@@ -16,6 +16,9 @@ final class CarPlayMediaSession {
     private var audio: [Int: CarPlayAudio] = [:]
     private let audioEnabled: Bool
     private let hevc: Bool
+    private let ultraEnabled: Bool
+    private(set) var ultra: UltraMediaSession?
+    var onUltraReady: ((UltraMediaSession) -> Void)?
     private var eventCipher: ControlCipher?
     private var eventParser = RTSPParser(allowResponses: true)
     private var screen: ScreenStream?
@@ -26,9 +29,10 @@ final class CarPlayMediaSession {
     var onEventReady: (() -> Void)?
     var onBrowserAudio: ((Int, AVAudioPCMBuffer, UInt64) -> Void)?
     var onVideo: ((Data, VideoCodec) -> Void)?
-    init(queue: DispatchQueue, secret: SymmetricKey, peerAddress: String, audioEnabled: Bool, hevc: Bool) {
+    init(queue: DispatchQueue, secret: SymmetricKey, peerAddress: String, audioEnabled: Bool, hevc: Bool, ultraEnabled: Bool = false) {
         self.queue = queue; self.secret = secret; self.peerAddress = peerAddress
         self.audioEnabled = audioEnabled; self.hevc = hevc
+        self.ultraEnabled = ultraEnabled
     }
     func setup(_ data: Data) throws -> Data {
         guard let values = try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] else {
@@ -62,6 +66,10 @@ final class CarPlayMediaSession {
                     replies.append(["type": type, "dataPort": output.dataPort, "controlPort": output.controlPort,
                                     "streamConnectionID": connectionID])
                     onLog?(CWL("音频流 {1} 已就绪：{2} {3} Hz / {4} 声道", [String(describing: type), String(describing: format.name), String(describing: format.sampleRate), String(describing: format.channels)]))
+                    continue
+                }
+                if let ultra, type.intValue == 111 || type.intValue == 130 {
+                    replies.append(try type.intValue == 111 ? ultra.setupScreen(stream) : ultra.setupLane(stream))
                     continue
                 }
                 guard type.intValue == 110, let connectionID = stream["streamConnectionID"] as? NSNumber else {
@@ -107,7 +115,18 @@ final class CarPlayMediaSession {
             if let proposed = values["features"] as? [String] {
                 onLog?(CWL("iPhone 提议的会话功能：{1}", [String(describing: proposed.joined(separator: ", "))]))
             }
-            let features = hevc ? ["hevc", "viewAreas"] : ["viewAreas"]
+            var features = hevc ? ["hevc", "viewAreas"] : ["viewAreas"]
+            if ultraEnabled {
+                let profile = UltraDisplayProfile(enabled: true, proposed: values["features"] as? [String] ?? [])
+                let session = UltraMediaSession(profile: profile, queue: queue, secret: secret, peer: peerAddress)
+                ultra = session
+                session.onLog = onLog
+                session.command = { [weak self] command in self?.sendCommand(command, label: CWL("Ultra 仪表盘")) == true }
+                onUltraReady?(session)
+                features += profile.features
+                onLog?(CWL("已协商 Ultra 功能：{1}", [profile.features.isEmpty ? CWL("无") : profile.features.joined(separator: ", ")]))
+                session.publish()
+            }
             response = ["eventPort": listener.port, "timingPort": timing!.port, "enabledFeatures": features]
             onLog?(CWL("事件/时钟同步监听器已就绪：{1}/{2}", [String(describing: listener.port), String(describing: timing!.port)]))
         }
@@ -139,9 +158,10 @@ final class CarPlayMediaSession {
                 try connection.send(cipher.encrypt(RTSPResponse().encoded(for: request)))
             }
         }
-        connection.onClose = { [weak self] in self?.event = nil; self?.eventCipher = nil; self?.onLog?(CWL("事件通道已关闭")) }
+        connection.onClose = { [weak self] in self?.event = nil; self?.eventCipher = nil; self?.ultra?.eventClosed(); self?.onLog?(CWL("事件通道已关闭")) }
         connection.start()
         flushNightMode()
+        ultra?.showCluster()
         onEventReady?()
     }
     var hasEventChannel: Bool { event != nil && eventCipher != nil }
@@ -191,6 +211,7 @@ final class CarPlayMediaSession {
         } catch { onLog?(CWL("{1}写入失败：{2}", [String(describing: label), String(describing: error)])); event.stop(); return false }
     }
     func stop() {
+        ultra?.stop(); ultra = nil
         audio.values.forEach { $0.stop() }; audio.removeAll()
         CarPlayAudio.endMediaSession()
         eventListener?.stop(); videoListener?.stop(); event?.stop(); video?.stop(); timing?.stop()
@@ -207,6 +228,7 @@ final class CarPlayMediaSession {
               let streams = values["streams"] as? [[String: Any]] else { stop(); return true }
         for stream in streams {
             guard let type = stream["type"] as? NSNumber else { continue }
+            ultra?.teardown(stream, type: type.intValue)
             if type.intValue == 110 { video?.stop(); video = nil; videoListener?.stop(); videoListener = nil; screen = nil }
             audio.removeValue(forKey: type.intValue)?.stop()
         }
